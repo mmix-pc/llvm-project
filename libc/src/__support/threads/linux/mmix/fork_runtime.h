@@ -22,6 +22,7 @@ class ForkOperation {
   bool notifications = false;
   bool aio = false;
   bool minimal = false;
+  bool from_vfork = false;
   ForkContinuation continuation = ForkContinuation::Ordinary;
   ForkSnapshot snapshot = ForkSnapshot::Recoverable;
   UnwindRoot continuation_root;
@@ -46,11 +47,12 @@ class ForkOperation {
 
 public:
   static bool active_on_this_thread();
-  explicit ForkOperation(bool minimal = false);
+  explicit ForkOperation(bool minimal = false, bool allow_vfork = false);
   ~ForkOperation();
   ForkOperation(const ForkOperation &) = delete;
   ForkOperation &operator=(const ForkOperation &) = delete;
   int error() const { return error_code; }
+  bool borrowed_vfork_state() const { return from_vfork; }
   int prepare_runtime();
   int freeze_registry();
   long create_child(bool wait_for_exec = false);

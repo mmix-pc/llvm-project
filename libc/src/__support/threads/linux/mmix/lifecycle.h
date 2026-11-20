@@ -93,6 +93,13 @@ class ThreadRegistry;
 class ThreadRegistryLock;
 struct CancellationPoint;
 
+// Borrowed by the vfork child and copied by an ordinary fork from that child.
+struct VforkState {
+  uint64_t parent_mask = 0;
+  uint64_t private_mask = 0;
+  bool notification_prepared = false;
+};
+
 struct ThreadControl {
   // Separate from the public handle registry: internal helpers participate too.
   ThreadControl *credential_next = nullptr;
@@ -121,6 +128,7 @@ struct ThreadControl {
   internal::ForkRecovery fork_recovery;
   int scheduling_policy = 0, scheduling_priority = 0;
   CancellationState cancellation;
+  const VforkState *vfork_state = nullptr;
   cpp::Atomic<CancellationPoint *> cancellation_point{nullptr};
   cpp::Atomic<uint64_t> cancellation_suppression{0}, cancellation_transfer{0};
   uint64_t cancellation_identity = 0, cancellation_generation = 0;
@@ -363,7 +371,8 @@ public:
       ThreadControl &caller, uint64_t suppression = 0,
       bool *single_thread = nullptr, bool helper_drained = false,
       ForkContinuation continuation = ForkContinuation::Ordinary,
-      ForkSnapshot snapshot = ForkSnapshot::Recoverable);
+      ForkSnapshot snapshot = ForkSnapshot::Recoverable,
+      bool from_vfork = false);
   void release_after_fork();
   // Inspect, then release before event CREATE/wait. Never a fork snapshot.
   bool active_cleanup_spawn_caller(ThreadControl &caller);

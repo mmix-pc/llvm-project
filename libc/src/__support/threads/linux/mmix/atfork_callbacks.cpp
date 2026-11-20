@@ -6,6 +6,7 @@
 //
 //===----------------------------------------------------------------------===//
 #include "atfork_callbacks.h"
+#include "hdr/errno_macros.h"
 #include "src/__support/threads/raw_mutex.h"
 #ifdef LIBC_MMIX_SHARED_STARTUP
 #include "callback_ownership.h"
@@ -70,6 +71,14 @@ size_t prepare_fork_callbacks() {
   return count;
 }
 bool try_lock_fork_callbacks() { return registry.mutex.try_lock(); }
+int lock_empty_fork_callbacks() {
+  if (!try_lock_fork_callbacks())
+    return EAGAIN;
+  if (!registry.count)
+    return 0;
+  registry.mutex.unlock();
+  return ENOTSUP;
+}
 void finish_fork_callbacks(size_t count, bool child, bool locked) {
   if (child && !locked)
     __builtin_trap();

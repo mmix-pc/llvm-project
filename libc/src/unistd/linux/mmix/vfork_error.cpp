@@ -26,9 +26,8 @@ namespace mmix {
 int prepare_notification_fork(bool, bool *, bool) __attribute__((weak));
 void finish_notification_fork(bool) __attribute__((weak));
 namespace {
-LIBC_CONSTINIT LIBC_THREAD_LOCAL uint64_t parent_mask;
+LIBC_CONSTINIT LIBC_THREAD_LOCAL VforkState vfork_state;
 LIBC_CONSTINIT LIBC_THREAD_LOCAL int parent_errno;
-LIBC_CONSTINIT LIBC_THREAD_LOCAL bool notification_prepared = false;
 
 void restore_mask(uint64_t mask) {
   if (syscall_impl(SYS_rt_sigprocmask, SIG_SETMASK,
@@ -66,7 +65,7 @@ extern "C" [[gnu::visibility("hidden")]] long __llvm_libc_mmix_vfork_begin() {
                        ? prepare_notification_fork(false, &notification_drained,
                                                    true)
                        : 0;
-    notification_prepared = prepare_notification_fork && !prepared;
+    vfork_state.notification_prepared = prepare_notification_fork && !prepared;
     bool reaper_drained = !prepared && notification_drained &&
                           retire_reaper_for_fork(*caller);
     restore_mask(UINT64_MAX);
@@ -76,9 +75,9 @@ extern "C" [[gnu::visibility("hidden")]] long __llvm_libc_mmix_vfork_begin() {
         error = 0;
     }
     if (error) {
-      if (notification_prepared) {
+      if (vfork_state.notification_prepared) {
         finish_notification_fork(false);
-        notification_prepared = false;
+        vfork_state.notification_prepared = false;
       }
       caller->cancellation_suppression.fetch_sub(1);
     }
@@ -87,7 +86,6 @@ extern "C" [[gnu::visibility("hidden")]] long __llvm_libc_mmix_vfork_begin() {
     restore_mask(saved);
     return -error;
   }
-  parent_mask = saved;
   parent_errno = saved_errno;
   // The child borrows TP: private notifications must not operate on its
   // suspended parent's control. Application masks remain unchanged.
@@ -95,6 +93,9 @@ extern "C" [[gnu::visibility("hidden")]] long __llvm_libc_mmix_vfork_begin() {
 #ifdef LIBC_MMIX_CANCELLATION_WINDOWS
   private_mask |= CANCEL_MASK;
 #endif
+  vfork_state.parent_mask = saved;
+  vfork_state.private_mask = private_mask;
+  caller->vfork_state = &vfork_state;
   restore_mask(saved | private_mask);
   return 0;
 }
@@ -103,6 +104,7 @@ __llvm_libc_mmix_vfork_end(long result) {
   using namespace LIBC_NAMESPACE;
   using namespace LIBC_NAMESPACE::mmix;
   restore_mask(UINT64_MAX);
+  current_control->vfork_state = nullptr;
   {
     ThreadRegistryLock lock(thread_registry);
     if (!lock.end_process_operation())
@@ -110,12 +112,12 @@ __llvm_libc_mmix_vfork_end(long result) {
   }
   if (current_control->cancellation_suppression.fetch_sub(1) != 1)
     __builtin_trap();
-  if (notification_prepared) {
+  if (vfork_state.notification_prepared) {
     finish_notification_fork(false);
-    notification_prepared = false;
+    vfork_state.notification_prepared = false;
   }
   libc_errno = parent_errno;
-  restore_mask(parent_mask);
+  restore_mask(vfork_state.parent_mask);
   return result;
 }
 #endif

@@ -158,7 +158,7 @@ bool ThreadRegistry::freeze_for_fork(ThreadControl &caller,
                                      uint64_t suppression, bool *single_thread,
                                      bool helper_drained,
                                      ForkContinuation kind,
-                                     ForkSnapshot snapshot) {
+                                     ForkSnapshot snapshot, bool from_vfork) {
   if (single_thread)
     *single_thread = false;
   const bool exec_only = snapshot == ForkSnapshot::TerminalExecOnly;
@@ -206,7 +206,9 @@ bool ThreadRegistry::freeze_for_fork(ThreadControl &caller,
                             : normal_cleanup_fork_caller(caller, kind);
   if ((process_cleanup && !continuation) ||
       (process_exiting() && !continuation) || reservations ||
-      helper_reservations || process_operation || caller.registry != this ||
+      helper_reservations || process_operation != from_vfork ||
+      (from_vfork && (process_cleanup || exec_only || !caller.vfork_state)) ||
+      caller.registry != this ||
       !caller.listed || caller.execution != ThreadExecution::Running ||
       (caller.callbacks_started && !continuation) ||
       !caller.fork_recovery.allows_fork() ||
@@ -218,11 +220,16 @@ bool ThreadRegistry::freeze_for_fork(ThreadControl &caller,
   }
   // The census is necessary, but resource release after final reap must still
   // be witnessed independently by the caller through helper_drained.
+  const bool quiescent = (!creation_started || helper_drained) &&
+                         !unreaped_helpers && running_callback_census(caller) &&
+                         live == 1 && head == &caller && !caller.next &&
+                         !reap_head && !reap_tail && !reap_count;
+  if (from_vfork && !quiescent) {
+    mutex.value.unlock();
+    return false;
+  }
   if (single_thread)
-    *single_thread = !exec_only && (!creation_started || helper_drained) &&
-                     !unreaped_helpers && running_callback_census(caller) &&
-                     live == 1 && head == &caller &&
-                     !caller.next && !reap_head && !reap_tail && !reap_count;
+    *single_thread = !exec_only && quiescent;
   return true;
 }
 

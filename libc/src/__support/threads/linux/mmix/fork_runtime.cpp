@@ -77,7 +77,7 @@ LIBC_CONSTINIT LIBC_THREAD_LOCAL bool active_fork = false;
 
 bool ForkOperation::active_on_this_thread() { return active_fork; }
 
-ForkOperation::ForkOperation(bool minimal) : minimal(minimal) {
+ForkOperation::ForkOperation(bool minimal, bool allow_vfork) : minimal(minimal) {
   if (active_fork) {
     error_code = EDEADLK;
     return;
@@ -87,9 +87,18 @@ ForkOperation::ForkOperation(bool minimal) : minimal(minimal) {
     error_code = ENOTSUP;
     return;
   }
+  if (caller->vfork_state) {
+    long tid = syscall_impl<long>(SYS_gettid);
+    if (!allow_vfork || tid <= 0 || tid == caller->attributes.tid) {
+      error_code = EAGAIN;
+      return;
+    }
+    from_vfork = true;
+  }
   // Mask before the minimal census too: its try_lock can succeed, and a
   // handler must not reenter the registry while this thread owns that lock.
-  uint64_t full = minimal ? UINT64_MAX : UINT64_MAX & ~CREDENTIAL_MASK;
+  uint64_t full =
+      minimal || from_vfork ? UINT64_MAX : UINT64_MAX & ~CREDENTIAL_MASK;
   long result = syscall_impl<long>(SYS_rt_sigprocmask, SIG_SETMASK, &full,
                                    &saved_mask, sizeof(saved_mask));
   if (result < 0) {
@@ -99,6 +108,12 @@ ForkOperation::ForkOperation(bool minimal) : minimal(minimal) {
   if (result)
     __builtin_trap();
   masked = true;
+#ifdef LIBC_MMIX_UNWIND_ROOTS
+  if (from_vfork && !ordinary_fork_context(*caller)) {
+    error_code = EAGAIN;
+    return;
+  }
+#endif
   if (minimal) {
 #ifdef LIBC_MMIX_UNWIND_ROOTS
     // Reject interrupted execution before acquiring runtime locks. The census
@@ -141,7 +156,8 @@ ForkOperation::ForkOperation(bool minimal) : minimal(minimal) {
   }
   serial = active_fork = true;
   select_continuation();
-  suppression_baseline = continuation == ForkContinuation::QuickCallback ? 1 : 0;
+  suppression_baseline =
+      from_vfork || continuation == ForkContinuation::QuickCallback ? 1 : 0;
   if (caller->cancellation_transfer.load() ||
       caller->cancellation_point.load() ||
       caller->cancellation_suppression.load() != suppression_baseline) {
@@ -168,6 +184,8 @@ ForkOperation::ForkOperation(bool minimal) : minimal(minimal) {
 
 void ForkOperation::select_continuation() {
 #ifdef LIBC_MMIX_UNWIND_ROOTS
+  if (from_vfork)
+    return;
   bool during = false;
   if (serial && capture_active_fork_cleanup(*caller, this)) {
     continuation = ForkContinuation::ActiveStackCleanup;
@@ -239,7 +257,8 @@ int ForkOperation::prepare_runtime() {
   // Helper TLS retirement can enter the loader and allocator. Complete it
   // before either subsystem is locked for the clone snapshot.
   bool notification_drained = true;
-  if (prepare_notification_fork) {
+  // vfork already owns a drained notification checkpoint in the shared VM.
+  if (!from_vfork && prepare_notification_fork) {
     if (int error = prepare_notification_fork(minimal, &notification_drained,
                                              retire_helpers))
       return error;
@@ -247,22 +266,25 @@ int ForkOperation::prepare_runtime() {
   }
   bool aio_drained = true;
   if (prepare_aio_fork) {
-    if (int error = prepare_aio_fork(minimal, &aio_drained, retire_helpers))
+    if (int error =
+            prepare_aio_fork(minimal || from_vfork, &aio_drained, retire_helpers))
       return error;
     aio = true;
   }
   if (!retire_helpers)
     helper_drained = false;
-  else if (!minimal)
+  else if (!minimal && !from_vfork)
     // A terminal continuation may witness absence, never retire a live helper.
     helper_drained = (cleanup_continuation
                           ? reaper_absent_for_exit_fork(*caller, continuation)
                           : retire_reaper_for_fork(*caller)) &&
                      notification_drained && aio_drained;
   else
-    // The minimal precheck already excluded all helpers and incomplete reaps.
+    // Minimal fork and vfork admission already excluded live helpers.
     // Repeat the census at freeze; old creation history is not a live owner.
     helper_drained = notification_drained && aio_drained;
+  if (from_vfork && !helper_drained)
+    return EAGAIN;
   if (!prepare_credentials_fork())
     return EAGAIN;
   credentials = true;
@@ -275,9 +297,18 @@ int ForkOperation::prepare_runtime() {
 #endif
   // A handler interrupting any private lock owner may be waiting for our
   // credential gate. Never wait for that owner while retaining the gate.
-  if (caller->priority_protection.guard.try_lock() != MutexError::NONE)
-    return EAGAIN;
-  priority = true;
+  auto &guard = caller->priority_protection.guard;
+  if (from_vfork) {
+    // The borrowed control belongs to the suspended parent. Its PI guard
+    // cannot be acquired as that owner by the vfork child. Sole-thread
+    // admission and the blocked signals keep an idle guard quiescent.
+    if (guard.get_raw_futex().load() != 0)
+      return EAGAIN;
+  } else {
+    if (guard.try_lock() != MutexError::NONE)
+      return EAGAIN;
+    priority = true;
+  }
   // Generic static atexit can allocate while holding its list lock. Acquire
   // callback locks before the allocator; callback invocation holds neither.
   if (&handler_list_mtx) {
@@ -358,9 +389,9 @@ int ForkOperation::freeze_registry() {
     registry = thread_registry.freeze_active_cleanup_for_fork(*caller, snapshot);
     single_thread = registry && snapshot == ForkSnapshot::Recoverable;
   } else
-    registry = thread_registry.freeze_for_fork(*caller, suppression_baseline + 1, &single_thread,
-                                             helper_drained, continuation,
-                                             snapshot);
+    registry = thread_registry.freeze_for_fork(
+        *caller, suppression_baseline + 1, &single_thread, helper_drained,
+        continuation, snapshot, from_vfork);
   // Recheck the exact owner/root selected before locks. These hooks inspect
   // only owner-local identity and phase, never query locked loader metadata.
 #ifdef LIBC_MMIX_UNWIND_ROOTS
@@ -424,10 +455,11 @@ int ForkOperation::freeze_registry() {
 #else
   child_recovery = internal::ForkRecovery::child(single_thread, true);
 #endif
-  if (!registry ||
-      (((minimal && !active) || (continuation != ForkContinuation::Ordinary &&
-                    snapshot != ForkSnapshot::TerminalExecOnly)) &&
-       !child_recovery.allows_fork()))
+  const bool require_recoverable =
+      (minimal && !active) || from_vfork ||
+      (continuation != ForkContinuation::Ordinary &&
+       snapshot != ForkSnapshot::TerminalExecOnly);
+  if (!registry || (require_recoverable && !child_recovery.allows_fork()))
     return EAGAIN;
   return aio ? freeze_aio_fork() : 0;
 }
@@ -535,16 +567,15 @@ void ForkOperation::restore_runtime(bool child) {
     handler_list_mtx.unlock();
     exit_callbacks = false;
   }
-  if (priority) {
-    if (child) {
-      // Application mutex ownership is not transferred. Preserve the kernel's
-      // inherited policy/priority, but do not apply the parent's lock ledger or
-      // restoration debt to subsequent unrelated child scheduling operations.
-      new (&caller->priority_protection) PriorityProtectionState{};
-    } else if (caller->priority_protection.guard.unlock() != MutexError::NONE)
-      __builtin_trap();
-    priority = false;
+  if (child && (priority || from_vfork)) {
+    // Application mutex ownership is not transferred. Preserve the kernel's
+    // inherited policy/priority, but discard the copied lock ledger and debt.
+    new (&caller->priority_protection) PriorityProtectionState{};
+  } else if (priority &&
+             caller->priority_protection.guard.unlock() != MutexError::NONE) {
+    __builtin_trap();
   }
+  priority = false;
   if (child) {
     if (!active && !child_recovery.allows_loader())
       caller->unwind_root.active = false;
@@ -648,6 +679,17 @@ void ForkOperation::restore_runtime(bool child) {
       !restore_fork_cancellation(*caller, suppression_baseline + 1))
     internal::exit(127);
 #endif
+  if (child && from_vfork) {
+    const VforkState &borrowed = *caller->vfork_state;
+    saved_mask = (saved_mask & ~borrowed.private_mask) |
+                 (borrowed.parent_mask & borrowed.private_mask);
+    notifications = borrowed.notification_prepared;
+    caller->vfork_state = nullptr;
+    // Drop the copied vfork level. The fork level remains until destruction.
+    if (caller->cancellation_suppression.fetch_sub(1) != 2)
+      __builtin_trap();
+    suppression_baseline = 0;
+  }
   if (credentials) {
     finish_credentials_fork();
     credentials = false;

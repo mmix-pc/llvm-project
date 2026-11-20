@@ -14,17 +14,22 @@
 namespace LIBC_NAMESPACE_DECL {
 LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
   int saved_errno = libc_errno;
-  mmix::ForkOperation operation;
+  mmix::ForkOperation operation(/*minimal=*/false, /*allow_vfork=*/true);
   if (operation.error()) {
     libc_errno = operation.error();
     return -1;
   }
-  // Freeze callback registration only after internal locks have been prepared.
-  size_t count = mmix::prepare_fork_callbacks();
+  // User callbacks may modify the suspended parent's shared runtime. The
+  // borrowed path requires an empty callback registry throughout the snapshot.
+  const bool borrowed = operation.borrowed_vfork_state();
+  size_t count = borrowed ? 0 : mmix::prepare_fork_callbacks();
   int error = operation.prepare_runtime();
-  const bool callbacks_locked = !error && mmix::try_lock_fork_callbacks();
-  if (!error && !callbacks_locked)
-    error = EAGAIN;
+  bool callbacks_locked = false;
+  if (!error) {
+    error = borrowed ? mmix::lock_empty_fork_callbacks()
+                     : mmix::try_lock_fork_callbacks() ? 0 : EAGAIN;
+    callbacks_locked = !error;
+  }
   if (!error)
     error = operation.freeze_registry();
   long result = error ? -error : operation.create_child();
