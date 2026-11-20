@@ -51,6 +51,10 @@ LLVM_LIBC_FUNCTION(int, tcsetattr, (int fd, int actions, const termios *t)) {
 
   speed_t ospeed = encode_speed(t->c_ospeed);
   speed_t ispeed = t->c_ispeed == 0 ? ospeed : encode_speed(t->c_ispeed);
+  // tcgetattr reports the effective rate even when the kernel uses zero
+  // CIBAUD to inherit the output rate. Preserve that encoding on read-back.
+  if ((t->c_cflag & CIBAUD) == 0 && t->c_ispeed == t->c_ospeed)
+    ispeed = 0;
 
   constexpr speed_t NOT_SPEED_MASK = ~static_cast<speed_t>(CBAUD | CIBAUD);
   kt.c_cflag = (t->c_cflag & NOT_SPEED_MASK) | ospeed | (ispeed << 16);

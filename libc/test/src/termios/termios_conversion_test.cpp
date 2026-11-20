@@ -113,6 +113,30 @@ TEST_F(LlvmLibcTermiosConversionTest, SetAttributesAndActions) {
   EXPECT_EQ(kernel.c_cflag, tcflag_t(CS8 | B115200 | (B115200 << 16)));
 }
 
+TEST_F(LlvmLibcTermiosConversionTest, RetainReadBackInputSpeedEncoding) {
+  const tcflag_t flags = CS8 | B9600;
+  const tcflag_t input_flags[] = {0, B9600 << 16};
+  for (tcflag_t input : input_flags) {
+    kernel.c_cflag = flags | input;
+    kernel.c_lflag = ISIG | ECHO;
+    termios t{};
+    ASSERT_EQ(LIBC_NAMESPACE::tcgetattr(21, &t), 0);
+    ASSERT_EQ(LIBC_NAMESPACE::cfgetispeed(&t), speed_t(B9600));
+    ASSERT_EQ(LIBC_NAMESPACE::cfgetospeed(&t), speed_t(B9600));
+    t.c_lflag &= ~ECHO;
+    ASSERT_EQ(LIBC_NAMESPACE::tcsetattr(21, TCSADRAIN, &t), 0);
+    EXPECT_EQ(kernel.c_lflag, tcflag_t(ISIG));
+    EXPECT_EQ(kernel.c_cflag, flags | input);
+  }
+
+  kernel.c_cflag = flags;
+  termios t{};
+  ASSERT_EQ(LIBC_NAMESPACE::tcgetattr(21, &t), 0);
+  ASSERT_EQ(LIBC_NAMESPACE::cfsetispeed(&t, B19200), 0);
+  ASSERT_EQ(LIBC_NAMESPACE::tcsetattr(21, TCSANOW, &t), 0);
+  EXPECT_EQ(kernel.c_cflag, flags | (B19200 << 16));
+}
+
 TEST_F(LlvmLibcTermiosConversionTest, Errors) {
   termios t = {};
   t.c_iflag = ICRNL;
