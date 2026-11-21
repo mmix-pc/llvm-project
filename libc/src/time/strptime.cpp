@@ -28,6 +28,10 @@ LLVM_LIBC_FUNCTION(char *, strptime,
   if (!parser.parse(input, format, available) || !parser.finish())
     return nullptr;
   parser.commit(*tm);
+#if defined(__linux__)
+  if (auto offset = parser.offset_seconds())
+    tm->tm_gmtoff = *offset;
+#endif
   return const_cast<char *>(input);
 }
 

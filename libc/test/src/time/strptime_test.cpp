@@ -155,7 +155,32 @@ TEST(LlvmLibcStrptimeTest, FailurePreservesFields) {
   EXPECT_EQ(time.tm_mon, 8);
 }
 
-TEST(LlvmLibcStrptimeTest, UnspecifiedWeekEpochAndOffsetEffects) {
+TEST(LlvmLibcStrptimeTest, NumericTimezoneOffset) {
+  const char *inputs[] = {"Z!", "+0600!", "-0430!"};
+#if defined(__linux__)
+  const long offsets[] = {0, 21600, -16200};
+#endif
+  for (unsigned i = 0; i != 3; ++i) {
+    tm time{};
+    time.tm_isdst = -1;
+#if defined(__linux__)
+    time.tm_gmtoff = 123;
+#endif
+    const char *end = LIBC_NAMESPACE::strptime(inputs[i], "%z", &time);
+    ASSERT_NE(end, nullptr);
+    EXPECT_STREQ(end, "!");
+    EXPECT_EQ(time.tm_isdst, -1);
+#if defined(__linux__)
+    EXPECT_EQ(time.tm_gmtoff, offsets[i]);
+    EXPECT_EQ(LIBC_NAMESPACE::strptime("+0100?", "%z!", &time), nullptr);
+    EXPECT_EQ(time.tm_gmtoff, offsets[i]);
+    ASSERT_NE(LIBC_NAMESPACE::strptime("2024", "%Y", &time), nullptr);
+    EXPECT_EQ(time.tm_gmtoff, offsets[i]);
+#endif
+  }
+}
+
+TEST(LlvmLibcStrptimeTest, UnspecifiedWeekAndEpochEffects) {
   tm time{};
   time.tm_year = 77;
   time.tm_mday = 2;

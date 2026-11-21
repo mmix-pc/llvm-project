@@ -31,7 +31,7 @@ class StrptimeParser {
   bool invalid_zone = false;
   cpp::optional<cpp::string_view> scanned_zone;
   cpp::optional<int> year, month, day, weekday, yearday, hour, minute, second,
-      isdst;
+      isdst, numeric_offset;
   cpp::optional<int64_t> century, short_year;
   cpp::optional<int> hour12, afternoon;
   cpp::optional<Data::Era> era;
@@ -470,16 +470,26 @@ public:
         continue;
       }
       if (conversion == 'z') {
+        if (!template_mode && available && *input == 'Z') {
+          numeric_offset = 0;
+          ++input;
+          --available;
+          continue;
+        }
         if (!available || (*input != '+' && *input != '-'))
           return false;
+        bool negative = *input == '-';
         ++input;
         --available;
         for (unsigned i = 0; i != 4; ++i)
           if (i >= available || !internal::isdigit(input[i]))
             return false;
-        if ((input[0] - '0') * 10 + input[1] - '0' > 23 ||
-            (input[2] - '0') * 10 + input[3] - '0' > 59)
+        int hours = (input[0] - '0') * 10 + input[1] - '0';
+        int minutes = (input[2] - '0') * 10 + input[3] - '0';
+        if (hours > 23 || minutes > 59)
           return false;
+        int seconds = hours * 3600 + minutes * 60;
+        numeric_offset = negative ? -seconds : seconds;
         input += 4;
         available -= 4;
         continue;
@@ -646,6 +656,7 @@ public:
 
   bool invalid_timezone() const { return invalid_zone; }
   bool has_timezone() const { return scanned_zone.has_value(); }
+  cpp::optional<int> offset_seconds() const { return numeric_offset; }
   bool matches_timezone(cpp::string_view name) const {
     return scanned_zone && !scanned_zone->empty() &&
            match(scanned_zone->data(), scanned_zone->size(), name) ==
