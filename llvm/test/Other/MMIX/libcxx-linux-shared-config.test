@@ -55,7 +55,11 @@ set(LIBCXX_SOURCES sentinel)
 include(${SOURCE}/libcxx/src/support/mmix/Linux.cmake)
 get_target_property(libraries runtimes-libc-shared INTERFACE_LINK_LIBRARIES)
 get_target_property(static_libraries runtimes-libc-static INTERFACE_LINK_LIBRARIES)
-if(NOT libraries STREQUAL "${INPUT}/sysroot/usr/lib/libc.so.1;${INPUT}/builtins.a" OR
+set(expected_image "${INPUT}/sysroot/usr/lib/libc.so.1")
+if(LIBCXX_MMIX_LINUX_SHARED_LIBC_BUILD)
+  set(expected_image "${INPUT}/bootstrap/mmix-shared-libc/libc.so.1")
+endif()
+if(NOT libraries STREQUAL "${expected_image};${INPUT}/builtins.a" OR
    static_libraries OR NOT LIBCXX_SOURCES STREQUAL "sentinel" OR
    TARGET cxx_mmix_thread_api OR TARGET cxx_mmix_sync)
   message(FATAL_ERROR "Wrong shared provider or external adapter selection")
@@ -140,6 +144,27 @@ def configure(error=None, option=None, value=None):
         assert result.returncode == 0, text
 
 configure()
+
+bootstrap = inputs / "bootstrap"
+bootstrap_image = bootstrap / "mmix-shared-libc/libc.so.1"
+bootstrap_image.parent.mkdir(parents=True)
+image.rename(bootstrap_image)
+profile.unlink()
+cache = bootstrap / "CMakeCache.txt"
+settings = (f"CMAKE_HOME_DIRECTORY:INTERNAL={source}/runtimes\n"
+            f"CMAKE_SYSROOT:PATH={inputs}/sysroot\n"
+            f"CMAKE_C_COMPILER:FILEPATH={tools}/clang\n"
+            "LIBC_MMIX_BUILD_SHARED_LIBC:BOOL=ON\n")
+cache.write_text(settings)
+option = "LIBCXX_MMIX_LINUX_SHARED_LIBC_BUILD"
+configure(option=option, value=str(bootstrap))
+cache.write_text(settings.replace("BOOL=ON", "BOOL=OFF"))
+configure("requires the matching shared libc build", option, str(bootstrap))
+cache.write_text(settings)
+bootstrap_image.rename(image)
+bootstrap_image.symlink_to(image)
+configure("image escapes its build directory", option, str(bootstrap))
+profile.write_text("mmix-linux-shared-pthread-c\n")
 
 subprocess.run(["cmake", "-DSOURCE=" + str(source), "-S", str(root / "static"),
                 "-B", str(root / "static-build")], check=True)
