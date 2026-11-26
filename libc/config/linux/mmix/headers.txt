@@ -29,7 +29,8 @@ if(LIBC_MMIX_ENABLE_UNIX_HEADERS)
   # not selected. Compiler-owned C headers remain in Clang's resource directory.
   list(APPEND TARGET_PUBLIC_HEADERS
     libc.include.aio libc.include.assert libc.include.complex libc.include.cpio
-    libc.include.ctype libc.include.dirent libc.include.dlfcn libc.include.fcntl
+    libc.include.ctype libc.include.dirent libc.include.dlfcn libc.include.elf
+    libc.include.link libc.include.fcntl
     libc.include.fenv libc.include.fmtmsg libc.include.ftw libc.include.glob
     libc.include.iconv libc.include.inttypes libc.include.langinfo
     libc.include.libintl libc.include.locale libc.include.math

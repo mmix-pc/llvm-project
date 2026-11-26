@@ -150,8 +150,13 @@ class Build:
 
 def smoke(prefix, work):
     c = work / "consumer.c"
-    c.write_text("#include <sys/syscall.h>\n#include <linux/futex.h>\n#include <stdio.h>\n"
-                 'int main(void) { return puts("mmix") < 0; }\n')
+    c.write_text("#define _GNU_SOURCE\n#include <sys/syscall.h>\n"
+                 "#include <linux/futex.h>\n#include <stdio.h>\n#include <link.h>\n"
+                 "#ifndef SDK_STATIC\n"
+                 "static int visit(struct dl_phdr_info *info, size_t size, void *data) {\n"
+                 "  (void)info; (void)size; (void)data; return 0;\n}\n"
+                 'int main(void) { return dl_iterate_phdr(visit, 0) || puts("mmix") < 0; }\n'
+                 '#else\nint main(void) { return puts("mmix") < 0; }\n#endif\n')
     cxx = work / "consumer.cpp"
     cxx.write_text("#include <string>\nint main(int argc, char **argv) {"
                    "return std::string(argv[0]).size() == static_cast<unsigned>(argc); }\n")
@@ -159,7 +164,9 @@ def smoke(prefix, work):
         for mode in ("-static", "-pie"):
             for optimization in ([], ["-flto=full"]):
                 image = work / "consumer.elf"
-                run(prefix / "bin" / compiler, "-O2", mode, *optimization, source, "-o", image)
+                defines = ["-DSDK_STATIC"] if mode == "-static" else []
+                run(prefix / "bin" / compiler, "-O2", mode, *optimization,
+                    *defines, source, "-o", image)
                 elf = output(prefix / "bin/llvm-readelf", "-hl", image)
                 needed = json.loads(output(prefix / "bin/llvm-readobj",
                                            "--elf-output-style=JSON", "--needed-libs", image))
