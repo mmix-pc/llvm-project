@@ -50,6 +50,7 @@ if(LIBC_MMIX_ENABLE_UNIX_HEADERS)
     libc.include.libgen libc.include.poll libc.include.sys_poll
     libc.include.sys_swap libc.include.sys_klog libc.include.sys_timex
     libc.include.sys_file libc.include.sys_inotify libc.include.sys_random
+    libc.include.sys_epoll
     libc.include.sys_sendfile libc.include.sys_queue libc.include.sys_syslog libc.include.sys_ioctl
     libc.include.sys_socket libc.include.sys_un libc.include.sys_sysmacros libc.include.termios
     libc.include.sys_param libc.include.pwd libc.include.grp libc.include.syslog
@@ -211,3 +212,7 @@ endif()
 
 include(${CMAKE_CURRENT_LIST_DIR}/CommandEnvironmentRuntime.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/RuntimeInstallation.cmake)
+
+if(LIBC_MMIX_BUILD_POLL)
+  list(APPEND TARGET_PUBLIC_HEADERS libc.include.sys_epoll)
+endif()

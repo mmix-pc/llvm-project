@@ -172,6 +172,25 @@ class TestHeaderGenIntegration(unittest.TestCase):
         self.assertIn("void __fpurge(FILE *) __NOEXCEPT;", content)
         self.assertIn("void _flushlbf(void);", content)
 
+    def test_event_descriptor_interfaces(self):
+        families = {
+            "epoll": ["epoll_create", "epoll_create1", "epoll_ctl",
+                      "epoll_wait", "epoll_pwait", "epoll_pwait2"],
+        }
+        waits = {"epoll_wait", "epoll_pwait", "epoll_pwait2"}
+        for family, functions in families.items():
+            output = self.output_dir / (family + ".h")
+            self.run_script(self.source_dir.parents[2] / "include/sys" /
+                            (family + ".yaml"), output, functions)
+            content = output.read_text()
+            for name in functions:
+                declaration = next(line for line in content.splitlines()
+                                   if re.search(rf"\b{name}\(", line))
+                if name in waits:
+                    self.assertNotIn("__NOEXCEPT", declaration)
+                else:
+                    self.assertIn("__NOEXCEPT", declaration)
+
     def test_group_interfaces(self):
         output_file = self.output_dir / "grp.h"
         functions = ["getgrnam", "getgrgid", "getgrnam_r", "getgrgid_r",

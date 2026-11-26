@@ -28,6 +28,7 @@ functions:
       - type: int
       - type: struct epoll_event *
   - name: epoll_pwait
+    noexcept: false
     return_type: int
     arguments:
       - type: int
@@ -36,6 +37,7 @@ functions:
       - type: int
       - type: const sigset_t *
   - name: epoll_pwait2
+    noexcept: false
     return_type: int
     arguments:
       - type: int
@@ -44,6 +46,7 @@ functions:
       - type: const struct timespec *
       - type: const sigset_t *
   - name: epoll_wait
+    noexcept: false
     return_type: int
     arguments:
       - type: int
