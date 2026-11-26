@@ -1,0 +1,54 @@
+# RUN: split-file %s %t
+# RUN: cmake -S %t -B %t/full -DLLVM_SOURCE=%S/../../../.. -DMODE=full
+# RUN: cmake --build %t/full --target headers --parallel 1
+# RUN: cmake -E compare_files %t/public.h %t/full/headers/public.h
+# RUN: cmake -E compare_files %t/dependency.h %t/full/headers/dependency.h
+# RUN: cmake -S %t -B %t/overlay -DLLVM_SOURCE=%S/../../../.. -DMODE=overlay
+# RUN: cmake --build %t/overlay --target headers --parallel 1
+# RUN: not cmake -S %t -B %t/invalid -DLLVM_SOURCE=%S/../../../.. -DMODE=invalid 2>&1 | FileCheck %s
+# CHECK: Invalid dependency
+
+#--- CMakeLists.txt
+cmake_minimum_required(VERSION 3.20)
+project(PublicHeaders NONE)
+set(LIBC_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
+set(LIBC_INCLUDE_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+set(LIBC_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/headers")
+include(${LLVM_SOURCE}/libc/cmake/modules/LLVMLibCTargetNameUtils.cmake)
+include(${LLVM_SOURCE}/libc/cmake/modules/LLVMLibCFlagRules.cmake)
+include(${LLVM_SOURCE}/libc/cmake/modules/LLVMLibCLibraryRules.cmake)
+include(${LLVM_SOURCE}/libc/cmake/modules/LLVMLibCHeaderRules.cmake)
+if(MODE STREQUAL "full")
+  set(LLVM_LIBC_FULL_BUILD ON)
+  add_header(dependency HDR dependency.h)
+else()
+  set(LLVM_LIBC_FULL_BUILD OFF)
+  # Generated public headers are interface placeholders in an overlay build.
+  add_gen_header(dependency)
+endif()
+if(MODE STREQUAL "invalid")
+  # Ordinary copied headers still reject dependencies without header artifacts.
+  add_header(public HDR public.h DEPENDS .dependency)
+else()
+  add_header(public PUBLIC HDR public.h DEPENDS .dependency)
+endif()
+get_fq_target_name(public public_target)
+get_target_property(header ${public_target} HEADER_FILE_PATH)
+if(LLVM_LIBC_FULL_BUILD)
+  if(NOT header STREQUAL "${LIBC_INCLUDE_DIR}/public.h")
+    message(FATAL_ERROR "Missing installed header artifact")
+  endif()
+else()
+  get_target_property(kind ${public_target} TYPE)
+  if(NOT kind STREQUAL "INTERFACE_LIBRARY" OR header OR
+      TARGET ${public_target}.__copied_hdr__)
+    message(FATAL_ERROR "Overlay public header must remain an interface")
+  endif()
+endif()
+add_custom_target(headers DEPENDS ${public_target})
+
+#--- dependency.h
+#define PUBLIC_HEADER_VALUE 42
+
+#--- public.h
+#include "dependency.h"

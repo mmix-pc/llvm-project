@@ -5,17 +5,25 @@
 #     add_header(
 #       <target name>
 #       HDR <header file>
+#       [PUBLIC] # An installed header, represented by an interface in overlay mode.
 #     )
 function(add_header target_name)
   cmake_parse_arguments(
     "ADD_HEADER"
-    "" # No optional arguments
+    "PUBLIC" # Optional arguments
     "HDR;DEST_HDR" # Single value arguments
     "DEPENDS"
     ${ARGN}
   )
   if(NOT ADD_HEADER_HDR)
     message(FATAL_ERROR "'add_header' rules requires the HDR argument specifying a headef file.")
+  endif()
+
+  get_fq_target_name(${target_name} fq_target_name)
+  if(ADD_HEADER_PUBLIC AND NOT LLVM_LIBC_FULL_BUILD)
+    # Match generated public headers: overlay builds use the host's headers.
+    add_library(${fq_target_name} INTERFACE)
+    return()
   endif()
 
   if(ADD_HEADER_DEST_HDR)
@@ -34,7 +42,6 @@ function(add_header target_name)
     DEPENDS ${src_file}
   )
 
-  get_fq_target_name(${target_name} fq_target_name)
   set(copied_hdr_target ${fq_target_name}.__copied_hdr__)
   add_custom_target(
     ${copied_hdr_target}
