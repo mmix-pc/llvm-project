@@ -6,5 +6,7 @@ if(LIBC_MMIX_BUILD_POLL)
     libc.src.sys.epoll.epoll_create libc.src.sys.epoll.epoll_create1
     libc.src.sys.epoll.epoll_ctl libc.src.sys.epoll.epoll_wait
     libc.src.sys.epoll.epoll_pwait libc.src.sys.epoll.epoll_pwait2
-    libc.src.sys.signalfd.signalfd)
+    libc.src.sys.signalfd.signalfd
+    libc.src.sys.timerfd.timerfd_create libc.src.sys.timerfd.timerfd_settime
+    libc.src.sys.timerfd.timerfd_gettime)
 endif()

@@ -1,0 +1,6 @@
+if(LIBC_TARGET_OS STREQUAL "linux" AND LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+  add_subdirectory(linux/mmix)
+  add_entrypoint_object(timerfd_create ALIAS DEPENDS .linux.mmix.timerfd_create)
+  add_entrypoint_object(timerfd_settime ALIAS DEPENDS .linux.mmix.timerfd_settime)
+  add_entrypoint_object(timerfd_gettime ALIAS DEPENDS .linux.mmix.timerfd_gettime)
+endif()
