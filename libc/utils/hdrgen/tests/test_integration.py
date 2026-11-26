@@ -176,6 +176,7 @@ class TestHeaderGenIntegration(unittest.TestCase):
         families = {
             "epoll": ["epoll_create", "epoll_create1", "epoll_ctl",
                       "epoll_wait", "epoll_pwait", "epoll_pwait2"],
+            "signalfd": ["signalfd"],
         }
         waits = {"epoll_wait", "epoll_pwait", "epoll_pwait2"}
         for family, functions in families.items():

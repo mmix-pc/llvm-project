@@ -1632,6 +1632,9 @@ add_header(sys_mtio PUBLIC HDR sys/mtio.h)
 add_header(scsi_sg PUBLIC HDR scsi/sg.h)
 add_header(scsi_scsi PUBLIC HDR scsi/scsi.h)
 
+add_header_macro(sys_signalfd ../libc/include/sys/signalfd.yaml sys/signalfd.h
+  DEPENDS .llvm_libc_common_h .llvm-libc-macros.sys_signalfd_macros .llvm-libc-types.sigset_t .llvm-libc-types.struct_signalfd_siginfo)
+
 if(NOT LLVM_LIBC_FULL_BUILD)
   # We don't install headers in non-fullbuild mode.
   return()

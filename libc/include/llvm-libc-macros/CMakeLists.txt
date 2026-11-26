@@ -624,3 +624,5 @@ add_macro_header(sys_inotify_macros HDR sys-inotify-macros.h DEPENDS .fcntl_macr
 add_macro_header(sys_timex_macros HDR sys-timex-macros.h)
 
 add_macro_header(sys_swap_macros HDR sys-swap-macros.h)
+
+add_macro_header(sys_signalfd_macros HDR sys-signalfd-macros.h DEPENDS .fcntl_macros)

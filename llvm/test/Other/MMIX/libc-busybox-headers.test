@@ -12,7 +12,7 @@ foreach(header byteswap libgen poll sys_ioctl termios sys_socket sys_un netdb ne
     arpa_inet netinet_in sys_sysmacros sys_param pwd grp syslog regex
     sys_statfs sys_mount sys_utsname fnmatch alloca mmix_paths getopt
     mntent sys_reboot sys_times sched malloc sys_prctl
-    sys_epoll
+    sys_epoll sys_signalfd
     aio assert complex cpio ctype dirent dlfcn elf link fcntl fenv fmtmsg ftw glob
     iconv inttypes langinfo libintl locale math monetary mqueue ndbm nl_types
     pthread search semaphore spawn stdio sys_ipc sys_msg sys_resource sys_sem

@@ -34,3 +34,4 @@ add_subdirectory(klog)
 add_subdirectory(swap)
 
 add_subdirectory(capability)
+add_subdirectory(signalfd)
