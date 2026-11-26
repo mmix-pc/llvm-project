@@ -9,6 +9,7 @@ endforeach()
 foreach(name asprintf vasprintf dprintf vdprintf getline getdelim
     getc_unlocked getchar_unlocked fgetc_unlocked
     putc_unlocked putchar_unlocked fputc_unlocked
-    fgets_unlocked fputs_unlocked feof_unlocked ferror_unlocked fileno_unlocked)
+    fgets_unlocked fputs_unlocked feof_unlocked ferror_unlocked clearerr_unlocked
+    fileno_unlocked)
   list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.${name})
 endforeach()

@@ -12,7 +12,7 @@ endif()
 set(LIBC_MMIX_BUILD_TEXT_EXTENSIONS ON)
 include(${SOURCE}/libc/config/linux/mmix/TextExtensions.cmake)
 list(LENGTH TARGET_LIBC_ENTRYPOINTS count)
-if(NOT count EQUAL 21)
+if(NOT count EQUAL 22)
   message(FATAL_ERROR "unexpected text provider set")
 endif()
 foreach(name mempcpy strchrnul strsep)
@@ -23,7 +23,8 @@ endforeach()
 foreach(name asprintf vasprintf dprintf vdprintf getline getdelim
     getc_unlocked getchar_unlocked fgetc_unlocked
     putc_unlocked putchar_unlocked fputc_unlocked
-    fgets_unlocked fputs_unlocked feof_unlocked ferror_unlocked fileno_unlocked)
+    fgets_unlocked fputs_unlocked feof_unlocked ferror_unlocked clearerr_unlocked
+    fileno_unlocked)
   if(NOT libc.src.stdio.${name} IN_LIST TARGET_LIBC_ENTRYPOINTS)
     message(FATAL_ERROR "missing stdio provider: ${name}")
   endif()
