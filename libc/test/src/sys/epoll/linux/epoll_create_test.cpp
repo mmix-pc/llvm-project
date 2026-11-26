@@ -24,4 +24,5 @@ TEST_F(LlvmLibcEpollCreateTest, Basic) {
 
 TEST_F(LlvmLibcEpollCreateTest, Fails) {
   ASSERT_THAT(LIBC_NAMESPACE::epoll_create(0), Fails(EINVAL));
+  ASSERT_THAT(LIBC_NAMESPACE::epoll_create(-1), Fails(EINVAL));
 }

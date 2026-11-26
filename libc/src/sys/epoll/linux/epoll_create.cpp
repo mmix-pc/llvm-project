@@ -20,7 +20,7 @@ LLVM_LIBC_FUNCTION(int, epoll_create, ([[maybe_unused]] int size)) {
 #ifdef SYS_epoll_create
   int ret = LIBC_NAMESPACE::syscall_impl<int>(SYS_epoll_create, size);
 #elif defined(SYS_epoll_create1)
-  if (size == 0) {
+  if (size <= 0) {
     libc_errno = EINVAL;
     return -1;
   }
