@@ -36,3 +36,5 @@ add_subdirectory(swap)
 add_subdirectory(capability)
 add_subdirectory(signalfd)
 add_subdirectory(timerfd)
+
+add_subdirectory(quota)

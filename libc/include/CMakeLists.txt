@@ -940,6 +940,17 @@ add_header_macro(
 )
 
 add_header_macro(
+  sys_quota
+  ../libc/include/sys/quota.yaml
+  sys/quota.h
+  DEPENDS
+    .llvm_libc_common_h
+    .llvm-libc-macros.sys_quota_macros
+    .llvm-libc-types.struct_dqblk
+    .llvm-libc-types.struct_dqinfo
+)
+
+add_header_macro(
   sys_mount
   ../libc/include/sys/mount.yaml
   sys/mount.h

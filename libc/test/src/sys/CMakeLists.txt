@@ -26,3 +26,5 @@ add_subdirectory(shm)
 add_subdirectory(sysmacros)
 add_subdirectory(sysinfo)
 add_subdirectory(xattr)
+
+add_subdirectory(quota)

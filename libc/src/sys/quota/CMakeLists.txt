@@ -1,0 +1,6 @@
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
+  add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_OS})
+endif()
+if(TARGET libc.src.sys.quota.${LIBC_TARGET_OS}.quotactl)
+  add_entrypoint_object(quotactl ALIAS DEPENDS .${LIBC_TARGET_OS}.quotactl)
+endif()
