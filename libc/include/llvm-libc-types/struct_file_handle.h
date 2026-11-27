@@ -1,0 +1,14 @@
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+#ifndef LLVM_LIBC_TYPES_STRUCT_FILE_HANDLE_H
+#define LLVM_LIBC_TYPES_STRUCT_FILE_HANDLE_H
+
+struct file_handle {
+  unsigned int handle_bytes;
+  int handle_type;
+  unsigned char f_handle[];
+};
+
+#endif

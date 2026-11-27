@@ -113,3 +113,27 @@ add_entrypoint_object(
     libc.hdr.types.size_t
 )
 endif()
+
+add_entrypoint_object(
+  name_to_handle_at
+  SRCS name_to_handle_at.cpp
+  HDRS ../name_to_handle_at.h
+  DEPENDS
+    libc.hdr.types.struct_file_handle
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+)
+
+add_entrypoint_object(
+  open_by_handle_at
+  SRCS open_by_handle_at.cpp
+  HDRS ../open_by_handle_at.h
+  DEPENDS
+    libc.hdr.types.struct_file_handle
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.__support.common
+    libc.src.__support.libc_errno
+)

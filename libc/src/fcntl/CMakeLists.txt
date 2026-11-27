@@ -37,3 +37,9 @@ add_entrypoint_object(
 )
 
 add_entrypoint_object(readahead ALIAS DEPENDS .${LIBC_TARGET_OS}.readahead)
+
+foreach(name IN ITEMS name_to_handle_at open_by_handle_at)
+  if(TARGET libc.src.fcntl.${LIBC_TARGET_OS}.${name})
+    add_entrypoint_object(${name} ALIAS DEPENDS .${LIBC_TARGET_OS}.${name})
+  endif()
+endforeach()

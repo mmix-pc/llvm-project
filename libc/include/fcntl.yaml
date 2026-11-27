@@ -47,6 +47,7 @@ macros:
   - macro_name: S_ISVTX
     macro_header: sys-stat-macros.h
 types:
+  - type_name: struct_file_handle
   - type_name: size_t
   - type_name: ssize_t
   - type_name: mode_t
@@ -116,3 +117,20 @@ functions:
       - type: int
       - type: off_t
       - type: size_t
+  - name: name_to_handle_at
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: int
+      - type: const char *
+      - type: struct file_handle *
+      - type: int *
+      - type: int
+  - name: open_by_handle_at
+    noexcept: false
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: int
+      - type: struct file_handle *
+      - type: int

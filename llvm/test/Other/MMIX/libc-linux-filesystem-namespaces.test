@@ -60,6 +60,8 @@ for language in ("c", "c++"):
                 ("dirent", "readdir_r", default or posix >= 199506),
                 ("dirent", "scandirat", gnu),
                 ("fcntl", "openat", posix >= 200809),
+                ("fcntl", "name_to_handle_at", gnu),
+                ("fcntl", "open_by_handle_at", gnu),
                 ("fcntl", "posix_fadvise", posix >= 200112),
                 ("fcntl", "posix_fallocate", posix >= 200112),
                 ("ftw", "ftw", default or 0 < xsi < 800),

@@ -137,6 +137,7 @@ add_header_macro(
     .llvm-libc-types.pid_t
     .llvm-libc-types.off_t
     .llvm_libc_common_h
+    .llvm-libc-types.struct_file_handle
 )
 
 add_header_macro(

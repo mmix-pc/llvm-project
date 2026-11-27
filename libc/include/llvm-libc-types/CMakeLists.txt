@@ -866,3 +866,5 @@ add_header(struct_msginfo HDR struct_msginfo.h)
 add_header(struct_signalfd_siginfo HDR struct_signalfd_siginfo.h)
 
 add_header(struct_statx HDR struct_statx.h)
+
+add_header(struct_file_handle HDR struct_file_handle.h)

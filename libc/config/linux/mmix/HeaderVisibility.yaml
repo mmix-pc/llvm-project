@@ -209,10 +209,13 @@ dirent.h:
     versionsort: __LIBC_USE_GNU
 fcntl.h:
   types:
+    struct_file_handle: __LIBC_USE_GNU
     struct_f_owner_ex: __LIBC_USE_POSIX2024
     struct_flock64: __LIBC_USE_GNU
   functions:
     readahead: __LIBC_USE_GNU
+    name_to_handle_at: __LIBC_USE_GNU
+    open_by_handle_at: __LIBC_USE_GNU
     openat: __LIBC_USE_POSIX2008
     posix_fadvise: __LIBC_USE_POSIX2001
     posix_fallocate: __LIBC_USE_POSIX2001

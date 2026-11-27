@@ -138,3 +138,17 @@ if(LIBC_TARGET_OS_IS_LINUX AND LIBC_TARGET_ARCHITECTURE MATCHES "^(mmix|x86_64)$
       libc.src.unistd.write libc.src.unistd.unlink
   )
 endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    file_handle_test
+    SUITE libc_fcntl_unittests
+    SRCS file_handle_test.cpp
+    DEPENDS
+      libc.hdr.types.struct_file_handle
+      libc.include.sys_syscall
+      libc.src.__support.OSUtil.osutil
+      libc.src.__support.common
+      libc.src.__support.libc_errno
+  )
+endif()
