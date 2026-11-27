@@ -18,6 +18,7 @@ set(MMIX_FILESYSTEM_ENTRYPOINTS
   libc.src.unistd.lockf
   libc.src.sys.stat.umask
   libc.src.sys.stat.stat
+  libc.src.sys.stat.statx
   libc.src.sys.stat.fstat
   libc.src.sys.stat.fstatat
   libc.src.sys.stat.lstat
