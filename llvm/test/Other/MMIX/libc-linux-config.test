@@ -62,7 +62,8 @@ if(NOT LIBC_CONF_ERRNO_MODE STREQUAL "LIBC_ERRNO_MODE_SHARED" OR
   message(FATAL_ERROR "incorrect single-thread Linux state configuration")
 endif()
 include(${LIBC_SOURCE}/config/linux/mmix/entrypoints.txt)
-set(expected libc.src.errno.errno libc.src.string.memcpy libc.src.string.memmove
+set(expected libc.src.errno.errno libc.src.sys.auxv.getauxval
+    libc.src.string.memcpy libc.src.string.memmove
     libc.src.string.memset libc.src.string.memcmp libc.src.string.strlen
     libc.src.unistd.getpid libc.src.unistd.__llvm_libc_syscall
     libc.src.unistd._exit libc.src.stdlib._Exit
@@ -80,7 +81,7 @@ include(${LIBC_SOURCE}/config/linux/mmix/headers.txt)
 foreach(header libc.include.features libc.include.limits libc.include.stdint
                libc.include.string libc.include.memory libc.include.strings libc.include.stdlib
                libc.include.unistd libc.include.errno libc.include.sys_types
-               libc.include.sys_syscall libc.include.sys_mman)
+               libc.include.sys_syscall libc.include.sys_mman libc.include.sys_auxv)
   if(NOT header IN_LIST TARGET_PUBLIC_HEADERS)
     message(FATAL_ERROR "missing foundation header ${header}")
   endif()

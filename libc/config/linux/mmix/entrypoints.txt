@@ -6,6 +6,7 @@ endif()
 # Only entries with buildable dependencies belong in the initial archive.
 set(TARGET_LIBC_ENTRYPOINTS
     libc.src.errno.errno
+    libc.src.sys.auxv.getauxval
     libc.src.string.memcpy
     libc.src.string.memmove
     libc.src.string.memset
