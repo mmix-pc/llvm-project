@@ -1,9 +1,9 @@
-foreach(name creat fcntl open openat)
+foreach(name creat fcntl open openat open_by_handle_at)
   set(${name}_source ${name}.cpp)
 endforeach()
 if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
   include(${LIBC_SOURCE_DIR}/config/linux/mmix/CancellationPoints.cmake)
-  mmix_select_cancellation_points(creat fcntl open openat)
+  mmix_select_cancellation_points(creat fcntl open openat open_by_handle_at)
   if(LIBC_MMIX_BUILD_CANCELLATION_WINDOWS)
     set(mmix_creat_dependencies libc.src.fcntl.open)
   endif()
@@ -128,7 +128,7 @@ add_entrypoint_object(
 
 add_entrypoint_object(
   open_by_handle_at
-  SRCS open_by_handle_at.cpp
+  SRCS ${open_by_handle_at_source}
   HDRS ../open_by_handle_at.h
   DEPENDS
     libc.hdr.types.struct_file_handle
@@ -136,4 +136,6 @@ add_entrypoint_object(
     libc.src.__support.OSUtil.osutil
     libc.src.__support.common
     libc.src.__support.libc_errno
+    ${mmix_cancellation_dependency}
+  COMPILE_OPTIONS ${mmix_cancellation_options}
 )

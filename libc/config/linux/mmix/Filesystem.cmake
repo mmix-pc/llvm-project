@@ -10,6 +10,8 @@ set(MMIX_FILESYSTEM_ENTRYPOINTS
   libc.src.sys.inotify.inotify_add_watch
   libc.src.sys.inotify.inotify_rm_watch
   libc.src.unistd.syncfs
+  libc.src.fcntl.name_to_handle_at
+  libc.src.fcntl.open_by_handle_at
   libc.src.fcntl.readahead
   libc.src.sys.sendfile.sendfile
   libc.src.ftw.ftw
