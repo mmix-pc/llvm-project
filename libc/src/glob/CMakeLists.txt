@@ -23,6 +23,10 @@ add_entrypoint_object(
     libc.src.__support.File.platform_dir
     libc.src.__support.common
     libc.src.__support.libc_errno
+    libc.src.pwd.getpwnam_r
+    libc.src.pwd.getpwuid_r
+    libc.src.stdlib.getenv
+    libc.src.unistd.getuid
     libc.src.fnmatch.fnmatch
     libc.src.stdlib.qsort_util
     libc.src.string.memory_utils.inline_memcpy

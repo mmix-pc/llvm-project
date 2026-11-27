@@ -17,6 +17,17 @@
 #define GLOB_APPEND (1 << 5)
 #define GLOB_NOESCAPE (1 << 6)
 
+#if !defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_GNU)
+#define GLOB_PERIOD (1 << 7)
+#define GLOB_MAGCHAR (1 << 8)
+#define GLOB_ALTDIRFUNC (1 << 9)
+#define GLOB_BRACE (1 << 10)
+#define GLOB_NOMAGIC (1 << 11)
+#define GLOB_TILDE (1 << 12)
+#define GLOB_ONLYDIR (1 << 13)
+#define GLOB_TILDE_CHECK (1 << 14)
+#endif
+
 #define GLOB_NOSPACE 1
 #define GLOB_ABORTED 2
 #define GLOB_NOMATCH 3

@@ -21,6 +21,23 @@ macros:
     macro_header: glob-macros.h
   - macro_name: GLOB_NOSPACE
     macro_header: glob-macros.h
+  - macro_name: GLOB_PERIOD
+    macro_header: glob-macros.h
+  - macro_name: GLOB_MAGCHAR
+    macro_header: glob-macros.h
+  - macro_name: GLOB_ALTDIRFUNC
+    macro_header: glob-macros.h
+  - macro_name: GLOB_BRACE
+    macro_header: glob-macros.h
+  - macro_name: GLOB_NOMAGIC
+    macro_header: glob-macros.h
+  - macro_name: GLOB_TILDE
+    macro_header: glob-macros.h
+  - macro_name: GLOB_ONLYDIR
+    macro_header: glob-macros.h
+  - macro_name: GLOB_TILDE_CHECK
+    macro_header: glob-macros.h
+
 types:
   - type_name: size_t
   - type_name: glob_t

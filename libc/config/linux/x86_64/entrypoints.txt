@@ -1766,6 +1766,8 @@ if(LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
       libc.src.fnmatch.fnmatch
       libc.src.glob.glob
       libc.src.glob.globfree
+      libc.src.pwd.getpwnam_r
+      libc.src.pwd.getpwuid_r
 
       # net/if.h entrypoints
       libc.src.net.if_freenameindex

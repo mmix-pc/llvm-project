@@ -14,6 +14,7 @@
 #include "src/fcntl/fcntl.h"
 #include "src/glob/glob.h"
 #include "src/glob/globfree.h"
+#include "src/pwd/lookup.h"
 #include "src/string/strcmp.h"
 #include "test/UnitTest/Test.h"
 
@@ -279,4 +280,118 @@ TEST(LlvmLibcGlob, FailedAppendPreservesPreviousResults) {
     EXPECT_EQ(error, GLOB_NOSPACE);
   }
   EXPECT_TRUE(success);
+}
+
+TEST(LlvmLibcGlob, BraceOrderAndFallback) {
+  Result r;
+  ASSERT_EQ(r.expand("testdata/{b,{a,missing}}.txt", GLOB_BRACE), 0);
+  ASSERT_EQ(r.value.gl_pathc, size_t(2));
+  EXPECT_STREQ(r.value.gl_pathv[0], "testdata/b.txt");
+  EXPECT_STREQ(r.value.gl_pathv[1], "testdata/a.txt");
+  Result literal;
+  ASSERT_EQ(literal.expand("{missing,absent}", GLOB_BRACE | GLOB_NOCHECK), 0);
+  ASSERT_EQ(literal.value.gl_pathc, size_t(1));
+  EXPECT_STREQ(literal.value.gl_pathv[0], "{missing,absent}");
+  Result partial;
+  ASSERT_EQ(
+      partial.expand("testdata/{missing,a}.txt", GLOB_BRACE | GLOB_NOCHECK), 0);
+  ASSERT_EQ(partial.value.gl_pathc, size_t(1));
+  EXPECT_STREQ(partial.value.gl_pathv[0], "testdata/a.txt");
+  Result single;
+  ASSERT_EQ(single.expand("testdata/{a}.txt", GLOB_BRACE), 0);
+  EXPECT_STREQ(single.value.gl_pathv[0], "testdata/a.txt");
+  Result malformed;
+  ASSERT_EQ(malformed.expand("{a,{b,c}", GLOB_BRACE | GLOB_NOCHECK), 0);
+  EXPECT_STREQ(malformed.value.gl_pathv[0], "{a,{b,c}");
+  Result escaped;
+  ASSERT_EQ(escaped.expand("\\{a,b}", GLOB_BRACE | GLOB_NOCHECK), 0);
+  EXPECT_STREQ(escaped.value.gl_pathv[0], "\\{a,b}");
+  Result range;
+  ASSERT_EQ(range.expand("{1..10}", GLOB_BRACE | GLOB_NOCHECK), 0);
+  EXPECT_STREQ(range.value.gl_pathv[0], "{1..10}");
+}
+
+TEST(LlvmLibcGlob, PeriodOnlydirAndMagic) {
+  Result hidden;
+  ASSERT_EQ(hidden.expand("testdata/*hidden", GLOB_PERIOD), 0);
+  EXPECT_STREQ(hidden.value.gl_pathv[0], "testdata/.hidden");
+  EXPECT_NE(hidden.value.gl_flags & GLOB_MAGCHAR, 0);
+  Result dirs;
+  ASSERT_EQ(dirs.expand("testdata/*", GLOB_ONLYDIR | GLOB_MARK), 0);
+  ASSERT_EQ(dirs.value.gl_pathc, size_t(2));
+  EXPECT_STREQ(dirs.value.gl_pathv[0], "testdata/link/");
+  EXPECT_STREQ(dirs.value.gl_pathv[1], "testdata/sub/");
+  Result plain;
+  ASSERT_EQ(plain.expand("missing", GLOB_NOMAGIC), 0);
+  EXPECT_STREQ(plain.value.gl_pathv[0], "missing");
+  EXPECT_EQ(plain.value.gl_flags & GLOB_MAGCHAR, 0);
+  Result quoted;
+  EXPECT_EQ(quoted.expand("missing\\*", GLOB_NOMAGIC), GLOB_NOMATCH);
+  Result bracket;
+  EXPECT_EQ(bracket.expand("missing[", GLOB_NOMAGIC), GLOB_NOMATCH);
+  Result wild;
+  EXPECT_EQ(wild.expand("missing/*", GLOB_NOMAGIC), GLOB_NOMATCH);
+  EXPECT_NE(wild.value.gl_flags & GLOB_MAGCHAR, 0);
+}
+
+TEST(LlvmLibcGlob, BraceAllocationFailures) {
+  bool success = false;
+  for (int failure = 0; failure != 512; ++failure) {
+    glob_t result = {};
+    remaining = failure;
+    failed_allocation = false;
+    inject = true;
+    int error = LIBC_NAMESPACE::glob("testdata/{b,{a,*}}.txt", GLOB_BRACE,
+                                     nullptr, &result);
+    LIBC_NAMESPACE::globfree(&result);
+    inject = false;
+    EXPECT_EQ(live, size_t(0));
+    if (!failed_allocation) {
+      EXPECT_EQ(error, 0);
+      success = true;
+      break;
+    }
+    EXPECT_EQ(error, GLOB_NOSPACE);
+  }
+  EXPECT_TRUE(success);
+}
+
+TEST(LlvmLibcGlob, HomeLookupAllocationFailures) {
+  LIBC_NAMESPACE::pwd::TESTONLY_set_lookup_path("testdata/passwd");
+  bool success = false;
+  int descriptors = fd_count();
+  for (int failure = 0; failure != 256; ++failure) {
+    glob_t result = {};
+    remaining = failure;
+    failed_allocation = false;
+    inject = true;
+    int error = LIBC_NAMESPACE::glob("~globuser/leaf", GLOB_TILDE_CHECK,
+                                     nullptr, &result);
+    LIBC_NAMESPACE::globfree(&result);
+    inject = false;
+    EXPECT_EQ(live, size_t(0));
+    EXPECT_EQ(fd_count(), descriptors);
+    if (!failed_allocation) {
+      EXPECT_EQ(error, 0);
+      success = true;
+      break;
+    }
+    EXPECT_EQ(error, GLOB_NOSPACE);
+  }
+  LIBC_NAMESPACE::pwd::TESTONLY_set_lookup_path(nullptr);
+  EXPECT_TRUE(success);
+}
+
+TEST(LlvmLibcGlob, DeepBracesUseHeapWorkList) {
+  char pattern[1027];
+  for (size_t i = 0; i < 512; ++i)
+    pattern[i] = '{';
+  pattern[512] = '.';
+  for (size_t i = 513; i < 1025; ++i)
+    pattern[i] = '}';
+  pattern[1025] = '\0';
+  Result r;
+  ASSERT_EQ(r.expand(pattern, GLOB_BRACE), 0);
+  ASSERT_EQ(r.value.gl_pathc, size_t(1));
+  EXPECT_STREQ(r.value.gl_pathv[0], ".");
 }

@@ -20,6 +20,7 @@ add_libc_test(
   SRCS glob_test.cpp
   DEPENDS
     libc.hdr.glob_macros
+    libc.src.pwd.lookup
     libc.src.__support.freelist_heap
     libc.src.glob.glob
     libc.src.glob.globfree
@@ -64,3 +65,17 @@ if(NOT LLVM_LIBC_FULL_BUILD AND LIBC_TARGET_OS_IS_LINUX AND NOT CMAKE_CROSSCOMPI
       -Wl,--wrap=realloc,--wrap=free)
   endif()
 endif()
+
+file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/testdata/passwd
+  "globuser:x:12345:12345::testdata/sub:/bin/sh\n")
+add_libc_test(
+  gnu_test
+  FULL_BUILD_ONLY
+  SUITE libc-glob-tests
+  SRCS gnu_test.cpp
+  DEPENDS
+    libc.src.glob.glob libc.src.glob.globfree
+    libc.src.pwd.lookup libc.src.stdlib.setenv libc.src.string.strcmp
+    libc.hdr.types.struct_dirent libc.hdr.types.struct_stat
+    libc.hdr.sys_stat_macros libc.src.errno.errno
+)
