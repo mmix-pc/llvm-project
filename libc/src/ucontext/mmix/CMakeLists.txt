@@ -16,6 +16,7 @@ add_object_library(
     libc.src.setjmp.mmix.jump_restore
     libc.src.__support.OSUtil.linux.linux_util
     libc.src.__support.FPUtil.fenv_impl
+    libc.src.__support.CPP.new
     libc.src.__support.libc_errno
     libc.src.stdlib.abort libc.src.pthread.pthread_exit
     libc.include.sys_syscall

@@ -35,6 +35,8 @@ __llvm_libc_mmix_signal_unwind_landing();
 
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
+extern "C" bool __llvm_libc_mmix_context_drain(void *, ThreadResultKind, int)
+    __attribute__((weak, visibility("hidden")));
 namespace {
 struct ForcedExit {
   _Unwind_Exception exception{};
@@ -392,6 +394,9 @@ _Unwind_Reason_Code stop(int version, _Unwind_Action actions,
         __builtin_trap();
     }
 #endif
+    if (__llvm_libc_mmix_context_drain)
+      __llvm_libc_mmix_context_drain(state.result, state.result_kind,
+                                    state.integer_result);
     // Never return through consumed frames or release the current backing.
     control->result_kind = state.result_kind;
     complete_thread_cleanup(*control,
@@ -782,8 +787,8 @@ run_with_unwind_root(ThreadControl &control, RootBody *body, void *argument) {
   control.unwind_root.active = false;
 }
 
-bool context_unwind_idle() {
-  if (forced.active || has_c_cleanup())
+bool context_unwind_idle(bool allow_pending_cleanup) {
+  if (forced.active || (!allow_pending_cleanup && has_c_cleanup()))
     return false;
 #if defined(LIBC_MMIX_SHARED_STARTUP) || defined(LIBC_MMIX_SIGNAL_UNWIND) || \
     defined(_LIBUNWIND_MMIX_CURSOR_LIFETIME)
@@ -886,6 +891,11 @@ run_with_process_exit_root(ThreadControl &control, RootBody *body,
 #endif
   _Unwind_ForcedUnwind(&forced.exception, stop, &forced);
   __builtin_trap();
+}
+
+[[noreturn]] void unwind_context_after_claim(void *result, ThreadResultKind kind,
+                                           int integer_result, uint64_t mask) {
+  force_exit(result, true, mask, kind, integer_result);
 }
 
 extern "C" [[noreturn]] void __llvm_libc_mmix_unwind_to_root(void *result) {

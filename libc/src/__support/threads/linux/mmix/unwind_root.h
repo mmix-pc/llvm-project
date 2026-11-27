@@ -89,7 +89,8 @@ run_with_process_exit_root(ThreadControl &control, RootBody *body,
 
 // Capture a peer activation without reinitializing thread-wide cancellation.
 void run_with_context_root(ThreadControl &, RootBody *, void *);
-bool context_unwind_idle();
+bool context_unwind_idle(bool allow_pending_cleanup = false);
+[[noreturn]] void unwind_context_after_claim(void *, ThreadResultKind, int, uint64_t);
 
 // Shared root bridge. Only the selected forced-exit composition connects public
 // pthread_exit here; retained C-only packages keep their direct finish path.

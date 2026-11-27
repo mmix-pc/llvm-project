@@ -35,6 +35,9 @@ __llvm_libc_mmix_context_gateway:
   LDOU r250,r231,80
   LDOU r251,r231,24
   STOU r251,r250,0
+  LDOU r250,r231,88
+  LDOU r251,r231,96
+  STOU r251,r250,0
   SETL r231,MMIX_RSTACK_CTX_GATE_DONE
   SETL r232,0
   SETL r233,0

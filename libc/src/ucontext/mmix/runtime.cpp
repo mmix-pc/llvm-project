@@ -6,6 +6,8 @@
 #include "hdr/sys_mman_macros.h"
 #include "hdr/types/jmp_buf.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/CPP/new.h"
+#include "src/__support/threads/linux/mmix/cleanup_context.h"
 #include "src/__support/OSUtil/linux/syscall.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/attributes.h"
@@ -27,7 +29,7 @@ using mmix::UnwindRoot;
 constexpr unsigned long MAGIC = 0x4d4d495843545801UL;
 constexpr size_t AREA = 65536;
 constexpr size_t MIN_ORDINARY = 32768;
-enum Kind : unsigned long { Invalid, Captured, Prepared, Jump };
+enum Kind : unsigned long { Invalid, Captured, Prepared, Jump, Terminal };
 // The application stack also owns its saved register prefix. No heap object
 // is retained for an application context after its ordinary stack is abandoned.
 struct Stack {
@@ -35,6 +37,9 @@ struct Stack {
   uintptr_t low = 0, high = 0;
   void *image = nullptr;
   size_t capacity = 0;
+  mmix::CleanupContext *cleanup = nullptr;
+  Stack *previous_owner = nullptr, *next_owner = nullptr;
+  bool owned = false;
 };
 struct Record {
   alignas(8) unsigned char opaque[MMIX_CONTEXT_CAPTURE_SPACE];
@@ -45,9 +50,11 @@ struct Record {
   Stack *stack;
   UnwindRoot root;
   unsigned long arithmetic;
+  MmixCleanupLink cleanup_checkpoint{};
 };
 struct Startup {
   Stack stack;
+  mmix::CleanupContext cleanup;
   void (*function)();
   ucontext_t *link;
   unsigned long argc, mask, arithmetic;
@@ -71,6 +78,8 @@ struct Gate {
   uint64_t *loader_chain_address;
   uint64_t loader_chain;
   void **jump_context_address;
+  mmix::CleanupContext **cleanup_address;
+  mmix::CleanupContext *cleanup;
 };
 // One guarded peer domain is reused for all disconnected application stacks.
 // Its coordinator has independent storage: it never resumes an abandoned
@@ -82,6 +91,15 @@ struct Runtime {
   uint64_t home_handle = 0, peer_handle = 0, generation = 0;
   void *mapping = nullptr;
   Target target{};
+  Stack *owners = nullptr;
+  struct OwnershipUndo {
+    Stack *destination = nullptr, *previous = nullptr, *next = nullptr;
+    bool removed = false, inserted = false;
+  } ownership_undo{};
+  void *exit_result = nullptr;
+  mmix::ThreadResultKind exit_kind = mmix::ThreadResultKind::Unpublished;
+  int exit_integer = 0;
+  uint64_t exit_mask = 0;
   int error = 0;
   mmix_rstack_jump jump{};
   unsigned long jump_arithmetic = 0;
@@ -95,6 +113,7 @@ struct Runtime {
   alignas(512) unsigned char capture_buffer[MMIX_CONTEXT_CAPTURE_SPACE]{};
 };
 static LIBC_CONSTINIT LIBC_THREAD_LOCAL Runtime runtime;
+static LIBC_CONSTINIT LIBC_THREAD_LOCAL mmix::CleanupContext coordinator_cleanup;
 extern "C" {
 void __llvm_libc_mmix_context_gateway();
 [[noreturn]] void __llvm_libc_mmix_jump_landing();
@@ -103,7 +122,7 @@ void __llvm_libc_mmix_context_invoke(void (*)(), const unsigned long *, size_t);
 }
 static_assert(sizeof(Record) <= sizeof(mcontext_t));
 static_assert(offsetof(ucontext_t, uc_mcontext) == 168);
-static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 88);
+static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 104);
 static_assert(MMIX_RSTACK_CONTEXT_VERSION == 1);
 static Record &record(ucontext_t *u) {
   return *reinterpret_cast<Record *>(&u->uc_mcontext);
@@ -142,7 +161,8 @@ static bool idle() {
   auto *c = mmix::current_control;
   if (!c || c->vfork_state || !c->unwind_root.active ||
       c->unwind_root.kind != mmix::UnwindRootKind::Thread ||
-      !mmix::context_unwind_idle() || mmix::jump_cleanup_head ||
+      !mmix::context_unwind_idle(true) ||
+      !mmix::cleanup_context_dispatch_idle() || mmix::jump_cleanup_head ||
       c->cancellation_point.load() || c->cancellation_transfer.load() ||
       c->cancellation_suppression.load() || c->cancellation.terminal())
     return false;
@@ -179,6 +199,8 @@ static int initialize() {
     if (old_mapping)
       syscall_impl(__NR_munmap, reinterpret_cast<long>(old_mapping), 2 * AREA);
   }
+  if (!runtime.active->cleanup)
+    runtime.active->cleanup = &mmix::current_cleanup_context();
   mmix::jump_context = runtime.active;
   runtime.active->root = mmix::current_control->unwind_root;
   if (runtime.generation < runtime.active->root.generation)
@@ -201,6 +223,11 @@ static int target(const ucontext_t *u, uint64_t previous, Target &out) {
     return EINVAL;
   if (r.kind == Captured && (!r.root.active || r.root.owner != r.owner))
     return EINVAL;
+  if (r.kind == Captured &&
+      (!r.stack->cleanup ||
+       !mmix::cleanup_context_at_checkpoint(*r.stack->cleanup,
+                                            r.cleanup_checkpoint)))
+    return EBUSY;
   out.record = r;
   out.object = u;
   out.mask = requested(u->uc_sigmask.__signals[0], previous);
@@ -225,7 +252,9 @@ static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
                   nullptr,
 #endif
                   root.chain,
-                  &mmix::jump_context};
+                  &mmix::jump_context,
+                  mmix::cleanup_context_slot(),
+                  s == &runtime.coordinator ? &coordinator_cleanup : s->cleanup};
   return {reinterpret_cast<uintptr_t>(__llvm_libc_mmix_context_gateway),
           reinterpret_cast<uintptr_t>(&runtime.gate)};
 }
@@ -245,6 +274,52 @@ extern "C" void __llvm_libc_mmix_context_cleanup() {
     syscall_impl(__NR_munmap, reinterpret_cast<long>(p), 2 * AREA);
   }
 }
+static void unlink_owner(Stack *s) {
+  if (!s->owned)
+    return;
+  if (s->previous_owner)
+    s->previous_owner->next_owner = s->next_owner;
+  else
+    runtime.owners = s->next_owner;
+  if (s->next_owner)
+    s->next_owner->previous_owner = s->previous_owner;
+  s->previous_owner = s->next_owner = nullptr;
+  s->owned = false;
+}
+static void prepare_ownership(Stack *source, Stack *destination) {
+  auto &u = runtime.ownership_undo;
+  u = {destination, destination->previous_owner, destination->next_owner,
+       destination->owned, false};
+  unlink_owner(destination);
+  if (source->cleanup && source->cleanup->head.__record) {
+    if (source->owned)
+      __builtin_trap();
+    source->next_owner = runtime.owners;
+    if (runtime.owners)
+      runtime.owners->previous_owner = source;
+    runtime.owners = source;
+    source->owned = u.inserted = true;
+  }
+}
+static void rollback_ownership() {
+  auto &u = runtime.ownership_undo;
+  if (u.inserted)
+    unlink_owner(runtime.origin);
+  if (u.removed) {
+    auto *s = u.destination;
+    s->previous_owner = u.previous;
+    s->next_owner = u.next;
+    if (u.previous)
+      u.previous->next_owner = s;
+    else
+      runtime.owners = s;
+    if (u.next)
+      u.next->previous_owner = s;
+    s->owned = true;
+  }
+  u = {};
+}
+
 static int resume(Target &t) {
   auto gate = gateway(t.record.stack, t.record.root, t.object);
   long result = call(MMIX_RSTACK_CTX_RESUME_LIVE,
@@ -302,7 +377,8 @@ static mmix_context_create fresh(Stack *stack, uint64_t desired) {
           static_cast<mmix_context_image_header *>(destination->image);
       transfer.input = reinterpret_cast<uintptr_t>(image);
       transfer.length = image->bytes;
-      if (!runtime.error && runtime.target.record.kind != Jump)
+      if (!runtime.error && runtime.target.record.kind != Jump &&
+          runtime.target.record.kind != Terminal)
         transfer.capture =
             reinterpret_cast<uintptr_t>(runtime.target.record.opaque);
       gate = gateway(destination,
@@ -362,6 +438,7 @@ static int transfer(Target &to, uint64_t previous) {
   runtime.origin->root = mmix::current_control->unwind_root;
   runtime.target = to;
   runtime.error = 0;
+  prepare_ownership(runtime.origin, to.record.stack);
   for (;;) {
     auto gate = gateway(&runtime.coordinator, UnwindRoot{});
     long result;
@@ -382,15 +459,20 @@ static int transfer(Target &to, uint64_t previous) {
       result = call(MMIX_RSTACK_CTX_TRANSFER, reinterpret_cast<uintptr_t>(&q));
     }
     if (result < 0) {
+      rollback_ownership();
       mask(previous);
       return failure(static_cast<int>(-result));
     }
     if (runtime.error) {
+      rollback_ownership();
       error = runtime.error;
       runtime.error = 0;
       mask(previous);
       return failure(error);
     }
+    if (runtime.target.record.kind == Terminal)
+      mmix::unwind_context_after_claim(runtime.exit_result, runtime.exit_kind,
+                                       runtime.exit_integer, runtime.exit_mask);
     if (runtime.target.record.kind == Jump) {
       // Unlike setcontext, longjmp retains the invocation floating environment.
       fputil::FEnv::write(runtime.jump_arithmetic);
@@ -406,6 +488,40 @@ static int transfer(Target &to, uint64_t previous) {
     // A rejected home capture must report back to the still-live origin.
   }
 }
+// Called only after a root and its managed cursor have been consumed. A
+// successful route never returns and never resumes the application's saved PC.
+extern "C" bool __llvm_libc_mmix_context_drain(void *result,
+                                                mmix::ThreadResultKind kind,
+                                                int integer_result) {
+  if (!runtime.owners)
+    return false;
+  runtime.exit_mask = block();
+  if (runtime.pid != syscall_impl(__NR_getpid) ||
+      !mmix::current_control->cancellation.terminal() ||
+      mmix::current_control->unwind_root.active ||
+      !mmix::context_unwind_idle() || !mmix::cleanup_context_dispatch_idle())
+    __builtin_trap();
+  runtime.exit_result = result;
+  runtime.exit_kind = kind;
+  runtime.exit_integer = integer_result;
+  Target to;
+  to.record.kind = Terminal;
+  to.record.stack = runtime.owners;
+  to.record.root = runtime.owners->root;
+  transfer(to, ~uint64_t(0));
+  __builtin_trap();
+}
+// Fork copies pending callbacks but does not preserve inactive context handles.
+// Drop their copied leases after the child loader is ready, without callbacks.
+extern "C" void __llvm_libc_mmix_context_fork_child() {
+  while (runtime.owners) {
+    auto *s = runtime.owners;
+    unlink_owner(s);
+    mmix::discard_fork_cleanup_context(*s->cleanup);
+    s->root.active = false;
+  }
+}
+
 // The save bridge records a descriptor only when its cleanup checkpoint is
 // empty. No registry retains abandoned application stacks or jump buffers.
 extern "C" void __llvm_libc_mmix_context_jump(const __jmp_buf *env, int value,
@@ -493,6 +609,7 @@ static intptr_t capture(ucontext_t *u, const ucontext_t *to) {
   r.stack = runtime.active;
   r.root = r.owner->unwind_root;
   r.arithmetic = fputil::FEnv::read();
+  r.cleanup_checkpoint = mmix::current_cleanup_context().head;
   record(u) = r;
   u->uc_flags = MAGIC;
   u->uc_sigmask = {};
@@ -573,7 +690,8 @@ void prepare(ucontext_t *u, void (*function)(), int argc, va_list ap) {
     return;
   }
   auto *s = reinterpret_cast<Startup *>(high - bytes);
-  *s = Startup{};
+  new (s) Startup{};
+  s->stack.cleanup = &s->cleanup;
   s->stack.low = low + image;
   s->stack.high = reinterpret_cast<uintptr_t>(s);
   s->stack.image = reinterpret_cast<void *>(low);

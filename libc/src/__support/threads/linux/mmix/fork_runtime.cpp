@@ -59,6 +59,8 @@ pid_t last_thread_exit_fork_owner() __attribute__((weak));
 bool rebind_last_thread_exit_fork_owner(pid_t) __attribute__((weak));
 } // namespace internal
 namespace mmix {
+extern "C" void __llvm_libc_mmix_context_fork_child()
+    __attribute__((weak, visibility("hidden")));
 int prepare_notification_fork(bool, bool *, bool) __attribute__((weak));
 void finish_notification_fork(bool) __attribute__((weak));
 void close_notification_admission() __attribute__((weak));
@@ -647,6 +649,9 @@ void ForkOperation::restore_runtime(bool child) {
     loader_locked = false;
   }
 #endif
+  if (child && child_recovery.allows_loader() &&
+      __llvm_libc_mmix_context_fork_child)
+    __llvm_libc_mmix_context_fork_child();
 #ifdef LIBC_MMIX_UNWIND_ROOTS
   if (child && active && exec_only &&
       !quarantine_active_fork_cleanup(*caller, this))
