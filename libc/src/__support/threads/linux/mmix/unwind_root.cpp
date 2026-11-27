@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "unwind_root.h"
+#include "active_stack.h"
 #include "active_cleanup.h"
 #include "forced_cleanup.h"
 #include "lifecycle.h"
@@ -261,6 +262,7 @@ SignalEntryRecord *signal_segment(const ForcedExit &state, uint64_t chain) {
 #endif
 
 // The cursor must step to the caller, not infer its window from a fixed offset.
+
 [[gnu::noinline, clang::disable_tail_calls]] void
 capture_root(ThreadControl &control, uintptr_t activation, UnwindRootKind kind) {
   unw_context_t context;
@@ -284,8 +286,7 @@ capture_root(ThreadControl &control, uintptr_t activation, UnwindRootKind kind) 
       procedure.start_ip != activation ||
       !ro || !sp || (ro & 7) || (sp & 7))
     __builtin_trap();
-  if (!control.retains_resources_until_process_exit() &&
-      (sp < control.stack_bottom || sp >= control.stack_top))
+  if (!active_stack_contains(control, sp, sp))
     __builtin_trap();
   auto &root = control.unwind_root;
   if (root.active || root.generation == UINT64_MAX)
@@ -775,6 +776,35 @@ run_with_unwind_root(ThreadControl &control, RootBody *body, void *argument) {
 #ifdef LIBC_MMIX_CANCELLATION_WINDOWS
   initialize_cancellation_windows(control);
 #endif
+  body(argument);
+  if (has_c_cleanup())
+    __builtin_trap();
+  control.unwind_root.active = false;
+}
+
+bool context_unwind_idle() {
+  if (forced.active || has_c_cleanup())
+    return false;
+#if defined(LIBC_MMIX_SHARED_STARTUP) || defined(LIBC_MMIX_SIGNAL_UNWIND) || \
+    defined(_LIBUNWIND_MMIX_CURSOR_LIFETIME)
+  MMIXCursorCheckpoint checkpoint{};
+  __libunwind_mmix_cursor_checkpoint(&checkpoint);
+  if (checkpoint.owners || checkpoint.query)
+    return false;
+#endif
+#ifdef _LIBUNWIND_USE_METADATA_POLICY
+  if (__unw_metadata_policy_current() != UNW_METADATA_ORDINARY)
+    return false;
+#endif
+  return true;
+}
+
+[[gnu::noinline, clang::disable_tail_calls]] void
+run_with_context_root(ThreadControl &control, RootBody *body, void *argument) {
+  if (current_control != &control || !body || !context_unwind_idle())
+    __builtin_trap();
+  capture_root(control, reinterpret_cast<uintptr_t>(&run_with_context_root),
+               UnwindRootKind::Thread);
   body(argument);
   if (has_c_cleanup())
     __builtin_trap();

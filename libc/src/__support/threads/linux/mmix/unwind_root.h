@@ -87,6 +87,10 @@ run_with_terminal_cleanup_root(ThreadControl &control, RootBody *body,
 run_with_process_exit_root(ThreadControl &control, RootBody *body,
                            void *argument);
 
+// Capture a peer activation without reinitializing thread-wide cancellation.
+void run_with_context_root(ThreadControl &, RootBody *, void *);
+bool context_unwind_idle();
+
 // Shared root bridge. Only the selected forced-exit composition connects public
 // pthread_exit here; retained C-only packages keep their direct finish path.
 extern "C" [[noreturn, gnu::visibility("hidden")]] void

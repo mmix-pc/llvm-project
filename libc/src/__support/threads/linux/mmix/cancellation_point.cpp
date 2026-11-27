@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "cancellation_point.h"
+#include "active_stack.h"
 #include "credentials.h"
 #include "cancellation.h"
 #include "hdr/errno_macros.h"
@@ -252,9 +253,8 @@ void notification(int signal, siginfo_t *info, void *context) {
         saved.sc_regs.r_o < control->unwind_root.ro ||
         (saved.sc_regs.r_o & 7) || (saved.sc_regs.regs[254] & 7) ||
         !saved.sc_regs.regs[254] ||
-        (!control->retains_resources_until_process_exit() &&
-         (saved.sc_regs.regs[254] < control->stack_bottom ||
-          saved.sc_regs.regs[254] >= control->stack_top)))
+        !active_stack_contains(*control, saved.sc_regs.regs[254],
+                               saved.sc_regs.regs[254]))
       __builtin_trap();
     transfer_async(*control, *static_cast<const ucontext_t *>(context),
                    saved_errno);

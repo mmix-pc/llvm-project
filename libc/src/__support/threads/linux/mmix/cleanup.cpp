@@ -8,6 +8,7 @@
 
 #include "active_cleanup.h"
 #include "cleanup.h"
+#include "active_stack.h"
 #include "hdr/signal_macros.h"
 #include "lifecycle.h"
 #ifdef LIBC_MMIX_SIGNAL_CLEANUP
@@ -103,8 +104,7 @@ MmixCleanupFrame owner_frame(uintptr_t ro, uintptr_t procedure, uintptr_t sp) {
 #endif
   }
   if (ro < control->unwind_root.ro ||
-      (!control->retains_resources_until_process_exit() &&
-       (sp < control->stack_bottom || sp >= control->stack_top)))
+      !active_stack_contains(*control, sp, sp))
     __builtin_trap();
   return {control,
           ro,
@@ -645,9 +645,7 @@ bool snapshot_pending_cleanup(const UnwindRoot &root,
         frame.__ro < root.ro || (frame.__ro & 7) || !frame.__sp || (frame.__sp & 7) ||
         !frame.__procedure || address < frame.__sp || address > frame.__limit ||
         frame.__limit - address < sizeof(*link.__record) || frame.__limit > root.sp ||
-        (!current_control->retains_resources_until_process_exit() &&
-         (frame.__sp < current_control->stack_bottom ||
-          frame.__limit > current_control->stack_top)) ||
+        !active_stack_contains(*current_control, frame.__sp, frame.__limit) ||
         frame.__ro > inner.__ro || frame.__sp < inner.__sp ||
         (frame.__ro == inner.__ro &&
          (!same_frame(frame, inner) || frame.__limit != inner.__limit)))

@@ -186,7 +186,7 @@ if(LIBC_MMIX_ENABLE_STATIC_TLS)
   add_object_library(
     lifecycle
     SRCS lifecycle.cpp
-    HDRS lifecycle.h unwind_root.h cancellation_state.h
+    HDRS lifecycle.h active_stack.h unwind_root.h cancellation_state.h
     DEPENDS
       .tls_h
       libc.src.__support.OSUtil.linux.fork_recovery

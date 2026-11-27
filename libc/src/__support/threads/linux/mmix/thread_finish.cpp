@@ -27,6 +27,7 @@
 
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
+extern "C" void __llvm_libc_mmix_context_cleanup() __attribute__((weak));
 
 #ifdef LIBC_MMIX_UNWIND_ROOTS
 namespace {
@@ -186,6 +187,8 @@ static Futex::Timeout lease_deadline() {
     CredentialGate credentials;
     unregister_credentials(control);
   }
+  if (__llvm_libc_mmix_context_cleanup)
+    __llvm_libc_mmix_context_cleanup();
   __llvm_libc_mmix_thread_exit();
 }
 
@@ -315,6 +318,8 @@ __llvm_libc_mmix_thread_abort(ThreadControl *control) {
   }
   // Failed initialization may not have installed self or a callback manager.
   // Never invoke callbacks or restore the application mask on this path.
+  if (__llvm_libc_mmix_context_cleanup)
+    __llvm_libc_mmix_context_cleanup();
   __llvm_libc_mmix_thread_exit();
 }
 
