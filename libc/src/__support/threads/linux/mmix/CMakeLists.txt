@@ -466,7 +466,7 @@ if(LIBC_MMIX_ENABLE_STATIC_TLS)
     add_object_library(
       cleanup
       SRCS cleanup.cpp
-      HDRS cleanup.h
+      HDRS cleanup.h cleanup_context.h
       DEPENDS .lifecycle libc.src.__support.OSUtil.linux.mmix.syscall
               libc.include.sys_syscall libc.hdr.signal_macros
               ${mmix_cleanup_ownership_dependency}

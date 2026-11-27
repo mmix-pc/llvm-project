@@ -8,6 +8,7 @@
 
 #include "active_cleanup.h"
 #include "cleanup.h"
+#include "cleanup_context.h"
 #include "active_stack.h"
 #include "hdr/signal_macros.h"
 #include "lifecycle.h"
@@ -33,7 +34,12 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
 namespace {
-LIBC_CONSTINIT LIBC_THREAD_LOCAL MmixCleanupLink head{};
+LIBC_CONSTINIT LIBC_THREAD_LOCAL CleanupContext initial_cleanup_context;
+LIBC_CONSTINIT LIBC_THREAD_LOCAL CleanupContext *selected_cleanup_context = nullptr;
+CleanupContext &cleanup_state() {
+  return selected_cleanup_context ? *selected_cleanup_context
+                                  : initial_cleanup_context;
+}
 LIBC_CONSTINIT LIBC_THREAD_LOCAL uint64_t serial = 0;
 LIBC_CONSTINIT LIBC_THREAD_LOCAL bool dispatching = false;
 #ifdef LIBC_MMIX_ASYNC_CANCELLATION
@@ -47,7 +53,6 @@ struct CleanupActivation {
 LIBC_CONSTINIT LIBC_THREAD_LOCAL const CleanupActivation *active_dispatch =
     nullptr;
 #ifdef LIBC_MMIX_SHARED_STARTUP
-LIBC_CONSTINIT LIBC_THREAD_LOCAL CleanupOwners callback_owners;
 static_assert(sizeof(CleanupOwners::Node) <= sizeof(MmixCleanupOwner));
 static_assert(alignof(CleanupOwners::Node) <= alignof(MmixCleanupOwner));
 #endif
@@ -254,10 +259,10 @@ void remove(bool execute, RegistrationMask *mask = nullptr,
 #ifdef LIBC_MMIX_SHARED_STARTUP
   // Async cancellation does not unwind this detached invocation. Keep the
   // existing cancellation suppression until its transient lease is released.
-  validate_link(head);
+  validate_link(cleanup_state().head);
 #ifdef LIBC_MMIX_SIGNAL_CLEANUP
   CleanupCancellationScope cancellation_scope(
-      head.__frame.__chain != current_control->unwind_root.chain);
+      cleanup_state().head.__frame.__chain != current_control->unwind_root.chain);
 #else
   CallbackOwnershipScope cancellation_scope;
 #endif
@@ -265,25 +270,25 @@ void remove(bool execute, RegistrationMask *mask = nullptr,
 #endif
   CleanupActivation activation;
   auto &witness = activation.entry;
-  validate_link(head);
-  auto *record = head.__record;
-  if (record->__previous.__record && record->__previous.__serial >= head.__serial)
+  validate_link(cleanup_state().head);
+  auto *record = cleanup_state().head.__record;
+  if (record->__previous.__record && record->__previous.__serial >= cleanup_state().head.__serial)
     __builtin_trap();
   auto callback = record->__callback;
   auto argument = record->__argument;
-  auto executing = head;
+  auto executing = cleanup_state().head;
 #ifdef LIBC_MMIX_SHARED_STARTUP
-  if (!callback_owners.detach(record, head.__serial, owner))
+  if (!cleanup_state().owners.detach(record, cleanup_state().head.__serial, owner))
     __builtin_trap();
 #endif
-  head = record->__previous;
+  cleanup_state().head = record->__previous;
   record->__serial = 0;
   const bool observe = synchronous_dispatch || (execute && mask);
   if (observe) {
     if (synchronous_dispatch && (!dispatching || !execute || mask))
       __builtin_trap();
 #ifdef LIBC_MMIX_SHARED_STARTUP
-    if (!callback_owners.snapshot(owner, witness.ownership))
+    if (!cleanup_state().owners.snapshot(owner, witness.ownership))
       __builtin_trap();
 #endif
     witness.kind = synchronous_dispatch ? ActiveCleanupKind::CDispatch
@@ -291,7 +296,7 @@ void remove(bool execute, RegistrationMask *mask = nullptr,
     witness.dispatch = &activation;
     witness.root = current_control->unwind_root;
     witness.executing = executing;
-    witness.remaining = head;
+    witness.remaining = cleanup_state().head;
     witness.registration_serial = serial;
     witness.callback = callback;
     witness.argument = argument;
@@ -340,7 +345,7 @@ void publish(MmixCleanupRecord *record, MmixCleanupOwner *storage,
 #endif
   uint64_t newer = identifier;
   auto boundary = segment_checkpoint(frame);
-  for (auto link = head; !same_link(link, boundary);
+  for (auto link = cleanup_state().head; !same_link(link, boundary);
        link = link.__record->__previous) {
     if (!link.__record)
       __builtin_trap();
@@ -361,15 +366,15 @@ void publish(MmixCleanupRecord *record, MmixCleanupOwner *storage,
     __builtin_trap();
   auto *node = new (storage->__storage) CleanupOwners::Node;
   // Push has no error result: fail closed rather than publish unprotected code.
-  if (!callback_owners.push(*node, record, identifier,
+  if (!cleanup_state().owners.push(*node, record, identifier,
                             reinterpret_cast<uintptr_t>(callback)))
     __builtin_trap();
 #else
   (void)storage;
 #endif
   serial = next;
-  *record = {head, callback, argument, identifier};
-  head = {record, frame, identifier};
+  *record = {cleanup_state().head, callback, argument, identifier};
+  cleanup_state().head = {record, frame, identifier};
 }
 } // namespace
 
@@ -398,9 +403,9 @@ extern "C" [[gnu::noinline, clang::disable_tail_calls]] void
 __llvm_libc_mmix_thread_cleanup_pop(MmixCleanupRecord *record, int execute) {
   RegistrationMask mask;
   auto frame = capture(record);
-  if (dispatching || head.__record != record || !same_frame(head.__frame, frame))
+  if (dispatching || cleanup_state().head.__record != record || !same_frame(cleanup_state().head.__frame, frame))
     __builtin_trap();
-  validate_link(head);
+  validate_link(cleanup_state().head);
   remove(execute, &mask);
 }
 
@@ -410,18 +415,18 @@ void dispatch_c_cleanup(uintptr_t ro, uintptr_t procedure, uintptr_t sp) {
     __builtin_trap();
   dispatching = true;
   auto boundary = segment_checkpoint(frame);
-  while (!same_link(head, boundary)) {
-    if (!head.__record)
+  while (!same_link(cleanup_state().head, boundary)) {
+    if (!cleanup_state().head.__record)
       __builtin_trap();
-    if (head.__frame.__owner != frame.__owner || head.__frame.__chain != frame.__chain ||
-        head.__frame.__generation != frame.__generation || head.__frame.__ro > ro)
+    if (cleanup_state().head.__frame.__owner != frame.__owner || cleanup_state().head.__frame.__chain != frame.__chain ||
+        cleanup_state().head.__frame.__generation != frame.__generation || cleanup_state().head.__frame.__ro > ro)
       __builtin_trap();
-    if (head.__frame.__ro != ro)
+    if (cleanup_state().head.__frame.__ro != ro)
       break;
-    if (!same_frame(head.__frame, frame))
+    if (!same_frame(cleanup_state().head.__frame, frame))
       __builtin_trap();
 #ifdef LIBC_MMIX_ASYNC_CANCELLATION
-    if (head.__serial & 1)
+    if (cleanup_state().head.__serial & 1)
       break;
 #endif
     remove(true, nullptr, true);
@@ -429,17 +434,57 @@ void dispatch_c_cleanup(uintptr_t ro, uintptr_t procedure, uintptr_t sp) {
   dispatching = false;
 }
 
-bool has_c_cleanup() { return head.__record != nullptr; }
+CleanupContext &current_cleanup_context() { return cleanup_state(); }
+CleanupContext **cleanup_context_slot() { return &selected_cleanup_context; }
+bool cleanup_context_dispatch_idle() {
+  if (dispatching || active_dispatch)
+    return false;
+#ifdef LIBC_MMIX_ASYNC_CANCELLATION
+  if (async_dispatching)
+    return false;
+#endif
+#ifdef LIBC_MMIX_SHARED_STARTUP
+  if (cleanup_state().owners.has_invocations())
+    return false;
+#endif
+  return true;
+}
+
+bool cleanup_context_at_checkpoint(const CleanupContext &state,
+                                   const MmixCleanupLink &checkpoint) {
+  return same_link(state.head, checkpoint);
+}
+
+// Child-only disposal of a non-surviving context after loader recovery. The
+// copied registrations cannot be resumed, and their callbacks must not run.
+void discard_fork_cleanup_context(CleanupContext &state) {
+  while (state.head.__record) {
+    validate_link(state.head);
+    auto *record = state.head.__record;
+#ifdef LIBC_MMIX_SHARED_STARTUP
+    CleanupOwners::Invocation owner;
+    if (!state.owners.detach(record, state.head.__serial, owner))
+      __builtin_trap();
+#endif
+    state.head = record->__previous;
+    record->__serial = 0;
+#ifdef LIBC_MMIX_SHARED_STARTUP
+    owner.release();
+#endif
+  }
+}
+
+bool has_c_cleanup() { return cleanup_state().head.__record != nullptr; }
 
 bool snapshot_c_cleanup(MmixCleanupLink &checkpoint) {
   if (dispatching)
     return false;
-  checkpoint = head;
+  checkpoint = cleanup_state().head;
   return true;
 }
 
 bool c_cleanup_at_checkpoint(const MmixCleanupLink &checkpoint) {
-  return !dispatching && same_link(head, checkpoint);
+  return !dispatching && same_link(cleanup_state().head, checkpoint);
 }
 
 bool snapshot_active_c_cleanup(const UnwindRoot &root,
@@ -458,7 +503,7 @@ bool snapshot_active_c_cleanup(const UnwindRoot &root,
   const bool c_dispatch = active->entry.kind == ActiveCleanupKind::CDispatch;
   if (c_dispatch ? (!dispatching || active->previous ||
                     active->entry.registration_serial != serial ||
-                    !same_link(head, active->entry.remaining))
+                    !same_link(cleanup_state().head, active->entry.remaining))
                  : (dispatching ||
                     active->entry.kind != ActiveCleanupKind::NormalPop))
     return false;
@@ -490,7 +535,7 @@ bool snapshot_active_c_cleanup(const UnwindRoot &root,
   };
 
   ActiveCleanupWitness now = active->entry;
-  now.remaining = head;
+  now.remaining = cleanup_state().head;
   now.registration_serial = serial;
   now.invocation_depth = 0;
 #ifdef LIBC_MMIX_ASYNC_CANCELLATION
@@ -519,7 +564,7 @@ bool snapshot_active_c_cleanup(const UnwindRoot &root,
 #ifdef LIBC_MMIX_SHARED_STARTUP
     CleanupOwners::Witness ownership;
     if (!saved.ownership.invocation ||
-        !callback_owners.snapshot(*saved.ownership.invocation, ownership) ||
+        !cleanup_state().owners.snapshot(*saved.ownership.invocation, ownership) ||
         !CleanupOwners::same_invocation(ownership, saved.ownership) ||
         ownership.record != executing.__record ||
         ownership.serial != executing.__serial)
@@ -544,8 +589,8 @@ bool snapshot_active_c_cleanup(const UnwindRoot &root,
   // The immutable activation chain comes from TLS, never from a saved witness.
   const auto *boundary = active;
   newer = UINT64_MAX;
-  inner = head.__frame;
-  auto link = head;
+  inner = cleanup_state().head.__frame;
+  auto link = cleanup_state().head;
   while (link.__record) {
     if (!frame_valid(link) || link.__serial > last_identifier ||
         link.__serial >= newer || !outside(link.__frame, inner))
@@ -620,10 +665,10 @@ bool snapshot_pending_cleanup(const UnwindRoot &root,
 
   PendingCleanupWitness now;
   now.root = root;
-  now.remaining = head;
+  now.remaining = cleanup_state().head;
   now.registration_serial = serial;
 #ifdef LIBC_MMIX_SHARED_STARTUP
-  if (!callback_owners.snapshot_pending(now.ownership))
+  if (!cleanup_state().owners.snapshot_pending(now.ownership))
     return false;
   auto *node = now.ownership.remaining;
 #endif
@@ -633,8 +678,8 @@ bool snapshot_pending_cleanup(const UnwindRoot &root,
   const uint64_t last_identifier = serial;
 #endif
   uint64_t newer = UINT64_MAX;
-  auto inner = head.__frame;
-  auto link = head;
+  auto inner = cleanup_state().head.__frame;
+  auto link = cleanup_state().head;
   while (link.__record) {
     auto address = reinterpret_cast<uintptr_t>(link.__record);
     const auto &frame = link.__frame;
@@ -689,7 +734,7 @@ bool validate_fork_cleanup(const UnwindRoot &root) {
   __libunwind_mmix_cursor_begin(&lifetime, &cursor);
 #endif
   bool valid = false;
-  auto link = head;
+  auto link = cleanup_state().head;
   uint64_t newer = UINT64_MAX;
   if (!unw_getcontext(&context) && !unw_init_local(&cursor, &context)) {
     for (;;) {
@@ -740,15 +785,15 @@ void dispatch_async_cleanup(uintptr_t interrupted_ro,
   async_dispatching = true;
   uint64_t newer = UINT64_MAX;
   uintptr_t inner_ro = interrupted_ro;
-  while (head.__record) {
-    if (head.__frame.__owner != control || head.__frame.__chain != query.chain_id ||
-        head.__frame.__generation != control->unwind_root.generation ||
-        head.__frame.__ro < control->unwind_root.ro ||
-        head.__frame.__ro > interrupted_ro || head.__frame.__sp < interrupted_sp ||
-        head.__serial >= newer || head.__frame.__ro > inner_ro)
+  while (cleanup_state().head.__record) {
+    if (cleanup_state().head.__frame.__owner != control || cleanup_state().head.__frame.__chain != query.chain_id ||
+        cleanup_state().head.__frame.__generation != control->unwind_root.generation ||
+        cleanup_state().head.__frame.__ro < control->unwind_root.ro ||
+        cleanup_state().head.__frame.__ro > interrupted_ro || cleanup_state().head.__frame.__sp < interrupted_sp ||
+        cleanup_state().head.__serial >= newer || cleanup_state().head.__frame.__ro > inner_ro)
       __builtin_trap();
-    newer = head.__serial;
-    inner_ro = head.__frame.__ro;
+    newer = cleanup_state().head.__serial;
+    inner_ro = cleanup_state().head.__frame.__ro;
     remove(true);
   }
   async_dispatching = false;

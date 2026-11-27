@@ -9,7 +9,8 @@
 // Native component regression for the production stack-sidecar helper.
 // Signal services are injected: this does not exercise loader retirement,
 // target frame capture, signal metadata admission or nonlocal-transfer glue.
-#include "src/__support/threads/linux/mmix/cleanup_ownership.h"
+#define LIBC_MMIX_SHARED_STARTUP
+#include "src/__support/threads/linux/mmix/cleanup_context.h"
 #include <cstdlib>
 #include <type_traits>
 
@@ -74,6 +75,8 @@ void finish_shared_signal(loader::LoaderSignalLease *lease, bool installed) {
 } // namespace mmix
 } // namespace LIBC_NAMESPACE_DECL
 
+static_assert(!std::is_copy_constructible<M::CleanupContext>::value);
+static_assert(!std::is_move_constructible<M::CleanupContext>::value);
 static_assert(!std::is_copy_constructible<M::CleanupOwners>::value);
 static_assert(!std::is_copy_constructible<M::CleanupOwners::Node>::value);
 static_assert(!std::is_move_constructible<M::CleanupOwners::Node>::value);
@@ -82,7 +85,10 @@ static_assert(!std::is_move_constructible<M::CleanupOwners::Invocation>::value);
 static_assert(std::is_trivially_destructible<M::CleanupOwners::Node>::value);
 
 int main() {
-  M::CleanupOwners owners, other;
+  M::CleanupContext source, destination;
+  check(!source.head.__record && !destination.head.__record);
+  auto &owners = source.owners;
+  auto &other = destination.owners;
   M::CleanupOwners::Node outer, inner, duplicate;
   int a = 0, b = 0;
   constexpr uintptr_t first_code = 16, second_code = 32;

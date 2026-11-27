@@ -187,7 +187,7 @@ static void rejected_pending(const M::PendingCleanupWitness &witness) {
   const auto before_acquired = acquired, before_released = released;
   const auto before_masks = mask_changes, before_cursors = cursor_captures;
   const auto before_scopes = scopes;
-  const auto before_head = M::head;
+  const auto before_head = M::current_cleanup_context().head;
   const auto before_serial = M::serial;
   const auto *before_active = M::active_dispatch;
   const bool before_dispatching = M::dispatching;
@@ -200,7 +200,7 @@ static void rejected_pending(const M::PendingCleanupWitness &witness) {
   assert(acquired == before_acquired && released == before_released);
   assert(mask_changes == before_masks && cursor_captures == before_cursors);
   assert(scopes == before_scopes && signal_mask == UINT64_MAX);
-  assert(M::same_link(M::head, before_head) && M::serial == before_serial);
+  assert(M::same_link(M::current_cleanup_context().head, before_head) && M::serial == before_serial);
   assert(M::active_dispatch == before_active &&
          M::dispatching == before_dispatching);
 }
@@ -246,7 +246,7 @@ static void inspect(void *) {
   assert(M::dispatching == (expected_kind == M::ActiveCleanupKind::CDispatch));
   assert(M::active_dispatch);
   assert(!witness.executing.__record->__serial);
-  assert(M::same_link(witness.remaining, M::head));
+  assert(M::same_link(witness.remaining, M::current_cleanup_context().head));
 #ifdef LIBC_MMIX_SHARED_STARTUP
   assert(scopes == 1);
   assert(witness.ownership.invocations == 1);
@@ -370,10 +370,10 @@ static void inspect(void *) {
     assert(changed_serial.registration_serial == M::serial);
   }
   --M::serial;
-  auto saved_head = M::head;
-  ++M::head.__serial;
+  auto saved_head = M::current_cleanup_context().head;
+  ++M::current_cleanup_context().head.__serial;
   rejected();
-  M::head = saved_head;
+  M::current_cleanup_context().head = saved_head;
 #ifdef LIBC_MMIX_SIGNAL_CLEANUP
   M::SignalEntryRecord entry;
   M::signal_boundary_owner.live = &entry;
@@ -513,7 +513,7 @@ static M::ActiveCleanupWitness observe_pop(unsigned depth) {
          witness.dispatch == M::active_dispatch);
   assert(witness.registration_serial == M::serial);
   assert(!witness.executing.__record->__serial);
-  assert(M::same_link(witness.remaining, M::head));
+  assert(M::same_link(witness.remaining, M::current_cleanup_context().head));
   assert(M::validate_active_c_cleanup(root, witness));
 #ifdef LIBC_MMIX_SHARED_STARTUP
   assert(scopes == depth && witness.ownership.invocations == depth);
@@ -649,7 +649,7 @@ static void nested_outer(void *argument) {
     ++state.records[2].__serial;
     rejected_pop(state.outer);
     state.records[2] = saved;
-    state.records[2].__previous = M::head;
+    state.records[2].__previous = M::current_cleanup_context().head;
     rejected_pop(state.outer);
     state.records[2] = saved;
 #ifdef LIBC_MMIX_SHARED_STARTUP
@@ -657,9 +657,9 @@ static void nested_outer(void *argument) {
     M::CleanupOwners::Node foreign;
     M::CleanupOwners::Invocation extra;
     int record;
-    assert(M::callback_owners.push(foreign, &record, 1000, 16));
+    assert(M::current_cleanup_context().owners.push(foreign, &record, 1000, 16));
     rejected_pop(state.outer);
-    assert(M::callback_owners.detach(foreign, &record, 1000, extra));
+    assert(M::current_cleanup_context().owners.detach(foreign, &record, 1000, extra));
     rejected_pop(state.outer);
     extra.release();
 #endif
@@ -732,7 +732,7 @@ static void nested_pop_checks() {
       InspectionMask mask;
       rejected_pop(state.outer);
     }
-    assert(M::head.__record == &state.records[0]);
+    assert(M::current_cleanup_context().head.__record == &state.records[0]);
 #ifdef LIBC_MMIX_SHARED_STARTUP
     assert(acquired == released + 1 && !scopes);
 #endif
@@ -757,15 +757,15 @@ static M::PendingCleanupWitness observe_pending() {
   auto repeated = witness;
   assert(M::snapshot_pending_cleanup(root, repeated));
   assert(same_witness(witness, repeated));
-  assert(M::same_link(witness.remaining, M::head));
+  assert(M::same_link(witness.remaining, M::current_cleanup_context().head));
   assert(witness.registration_serial == M::serial);
   assert(!M::active_dispatch && !M::dispatching);
 #ifdef LIBC_MMIX_ASYNC_CANCELLATION
   assert(!M::async_dispatching);
 #endif
 #ifdef LIBC_MMIX_SHARED_STARTUP
-  assert(witness.ownership.owner == &M::callback_owners);
-  assert(!M::callback_owners.has_invocations());
+  assert(witness.ownership.owner == &M::current_cleanup_context().owners);
+  assert(!M::current_cleanup_context().owners.has_invocations());
 #else
   assert(!witness.ownership.owner && !witness.ownership.remaining);
   assert(!acquired && !released);
@@ -898,29 +898,29 @@ static void pending_checks() {
     rejected_pending(witness);
     M::signal_boundary_owner.live = nullptr;
 #endif
-    const auto saved_head = M::head;
+    const auto saved_head = M::current_cleanup_context().head;
     for (unsigned bad = 0; bad != 14; ++bad) {
       switch (bad) {
-      case 0: M::head.__frame.__owner = nullptr; break;
-      case 1: ++M::head.__frame.__chain; break;
-      case 2: ++M::head.__frame.__generation; break;
-      case 3: M::head.__frame.__ro = root.ro - 8; break;
-      case 4: ++M::head.__frame.__ro; break;
-      case 5: M::head.__frame.__sp = top; break;
-      case 6: M::head.__frame.__limit = bottom; break;
-      case 7: M::head.__frame.__procedure = 0; break;
-      case 8: M::head.__serial = UINT64_MAX; break;
-      case 9: M::head.__record = nullptr; break;
-      case 10: M::head.__record = reinterpret_cast<MmixCleanupRecord *>(8);
-        M::head.__frame.__sp = 8;
-        M::head.__frame.__limit = 8 + sizeof(MmixCleanupRecord); break;
-      case 11: M::head.__record = reinterpret_cast<MmixCleanupRecord *>(bottom + 1);
+      case 0: M::current_cleanup_context().head.__frame.__owner = nullptr; break;
+      case 1: ++M::current_cleanup_context().head.__frame.__chain; break;
+      case 2: ++M::current_cleanup_context().head.__frame.__generation; break;
+      case 3: M::current_cleanup_context().head.__frame.__ro = root.ro - 8; break;
+      case 4: ++M::current_cleanup_context().head.__frame.__ro; break;
+      case 5: M::current_cleanup_context().head.__frame.__sp = top; break;
+      case 6: M::current_cleanup_context().head.__frame.__limit = bottom; break;
+      case 7: M::current_cleanup_context().head.__frame.__procedure = 0; break;
+      case 8: M::current_cleanup_context().head.__serial = UINT64_MAX; break;
+      case 9: M::current_cleanup_context().head.__record = nullptr; break;
+      case 10: M::current_cleanup_context().head.__record = reinterpret_cast<MmixCleanupRecord *>(8);
+        M::current_cleanup_context().head.__frame.__sp = 8;
+        M::current_cleanup_context().head.__frame.__limit = 8 + sizeof(MmixCleanupRecord); break;
+      case 11: M::current_cleanup_context().head.__record = reinterpret_cast<MmixCleanupRecord *>(bottom + 1);
         break;
-      case 12: M::head.__frame.__limit = top + 8; break;
-      case 13: M::head.__serial = 0; break;
+      case 12: M::current_cleanup_context().head.__frame.__limit = top + 8; break;
+      case 13: M::current_cleanup_context().head.__serial = 0; break;
       }
       rejected_pending(witness);
-      M::head = saved_head;
+      M::current_cleanup_context().head = saved_head;
     }
     // Check all pending records, including the tail, not just the top link.
     for (unsigned i = 0; i != 3; ++i) {
@@ -931,7 +931,7 @@ static void pending_checks() {
       state.records[i].__callback = nullptr;
       rejected_pending(witness);
       state.records[i] = saved;
-      state.records[i].__previous = M::head; // Cycle/nondecreasing serial.
+      state.records[i].__previous = M::current_cleanup_context().head; // Cycle/nondecreasing serial.
       rejected_pending(witness);
       state.records[i] = saved;
       ++state.records[i].__previous.__frame.__generation; // Includes end sentinel.
@@ -942,27 +942,27 @@ static void pending_checks() {
     M::CleanupOwners::Node foreign;
     M::CleanupOwners::Invocation extra;
     int record;
-    assert(M::callback_owners.push(foreign, &record, 1000, 16));
+    assert(M::current_cleanup_context().owners.push(foreign, &record, 1000, 16));
     rejected_pending(witness); // Extra pending owner cannot be ignored.
     assert(foreign.linked());
-    assert(M::callback_owners.detach(foreign, &record, 1000, extra));
+    assert(M::current_cleanup_context().owners.detach(foreign, &record, 1000, extra));
     rejected_pending(witness); // No activation, but a detached owner remains.
     assert(extra.active());
     extra.release();
     // Missing owner for an otherwise well-formed pending record also refuses.
     auto *node = reinterpret_cast<M::CleanupOwners::Node *>(
         state.owners[2].__storage);
-    assert(M::callback_owners.detach(*node, M::head.__record, M::head.__serial, extra));
+    assert(M::current_cleanup_context().owners.detach(*node, M::current_cleanup_context().head.__record, M::current_cleanup_context().head.__serial, extra));
     rejected_pending(witness);
     extra.release();
     rejected_pending(witness);
-    assert(M::callback_owners.push(*node, M::head.__record, M::head.__serial + 2,
+    assert(M::current_cleanup_context().owners.push(*node, M::current_cleanup_context().head.__record, M::current_cleanup_context().head.__serial + 2,
                                   reinterpret_cast<uintptr_t>(unused_callback)));
     rejected_pending(witness); // Owner serial must match, not only its record.
-    assert(M::callback_owners.detach(*node, M::head.__record, M::head.__serial + 2,
+    assert(M::current_cleanup_context().owners.detach(*node, M::current_cleanup_context().head.__record, M::current_cleanup_context().head.__serial + 2,
                                     extra));
     extra.release();
-    assert(M::callback_owners.push(*node, M::head.__record, M::head.__serial,
+    assert(M::current_cleanup_context().owners.push(*node, M::current_cleanup_context().head.__record, M::current_cleanup_context().head.__serial,
                                   reinterpret_cast<uintptr_t>(unused_callback)));
 #endif
     assert(M::validate_pending_cleanup(root, witness));
@@ -975,7 +975,7 @@ static void pending_checks() {
   M::__llvm_libc_mmix_thread_cleanup_pop(&state.records[3], 0);
   {
     InspectionMask mask;
-    assert(M::same_link(M::head, witness.remaining));
+    assert(M::same_link(M::current_cleanup_context().head, witness.remaining));
     assert(M::serial > witness.registration_serial);
     assert(!M::validate_pending_cleanup(root, witness));
   }
@@ -994,16 +994,16 @@ static void pending_checks() {
     M::CleanupOwners::Node node;
     M::CleanupOwners::Invocation detached;
     int record;
-    assert(M::callback_owners.push(node, &record, 1000, 16));
+    assert(M::current_cleanup_context().owners.push(node, &record, 1000, 16));
     rejected_pending(empty); // Empty records must still have empty owners.
-    assert(M::callback_owners.detach(node, &record, 1000, detached));
+    assert(M::current_cleanup_context().owners.detach(node, &record, 1000, detached));
     rejected_pending(empty); // Nor may empty records hide an Invocation.
     assert(detached.active());
     detached.release();
-    assert(M::callback_owners.idle());
+    assert(M::current_cleanup_context().owners.idle());
 #endif
   }
-  assert(!M::head.__record && !M::active_dispatch && !M::dispatching);
+  assert(!M::current_cleanup_context().head.__record && !M::active_dispatch && !M::dispatching);
   assert(acquired == released && !scopes && signal_mask == 0x400);
   assert(control.cancellation.terminal() && !control.cancellation.enabled());
   assert(!control.cancellation.asynchronous());
@@ -1131,7 +1131,7 @@ int main() {
     push(1);
     dispatch();
     assert(calls == before + 1 && storage.records[0].__serial == pending_odd);
-    assert(M::head.__record == &storage.records[0] && (pending_odd & 1));
+    assert(M::current_cleanup_context().head.__record == &storage.records[0] && (pending_odd & 1));
     expected_kind = M::ActiveCleanupKind::NormalPop;
     M::__llvm_libc_mmix_thread_cleanup_pop(&storage.records[0], 1);
     assert(calls == before + 2 && !M::has_c_cleanup());
@@ -1146,8 +1146,8 @@ int main() {
     int record;
     {
       M::RegistrationMask mask;
-      assert(M::callback_owners.push(node, &record, 100, 16));
-      assert(M::callback_owners.detach(node, &record, 100, extra));
+      assert(M::current_cleanup_context().owners.push(node, &record, 100, 16));
+      assert(M::current_cleanup_context().owners.detach(node, &record, 100, extra));
     }
     auto before = calls;
     expect_witness = false;
@@ -1156,7 +1156,7 @@ int main() {
     assert(calls == before + 1 && extra.active() && acquired == released + 1);
     M::RegistrationMask mask;
     extra.release();
-    assert(M::callback_owners.idle());
+    assert(M::current_cleanup_context().owners.idle());
   }
 #endif
   assert(acquired == released && !scopes && signal_mask == 0x400);
@@ -1171,4 +1171,19 @@ int main() {
   assert(M::c_cleanup_at_checkpoint(checkpoint));
   nested_pop_checks();
   pending_checks();
+  // Switching pending state must preserve the original list and lease owner,
+  // without turning a captured checkpoint into a registration in the other one.
+  M::CleanupContext other_context;
+  auto *original_context = &M::current_cleanup_context();
+  push(0);
+  const auto pending = original_context->head;
+  assert(M::cleanup_context_dispatch_idle());
+  *M::cleanup_context_slot() = &other_context;
+  assert(!M::has_c_cleanup() && M::cleanup_context_dispatch_idle());
+  assert(!M::cleanup_context_at_checkpoint(other_context, pending));
+  assert(M::cleanup_context_at_checkpoint(*original_context, pending));
+  *M::cleanup_context_slot() = original_context;
+  assert(M::has_c_cleanup());
+  M::__llvm_libc_mmix_thread_cleanup_pop(&storage.records[0], 0);
+  assert(!M::has_c_cleanup() && acquired == released);
 }
