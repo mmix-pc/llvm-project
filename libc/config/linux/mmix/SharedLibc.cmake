@@ -95,6 +95,7 @@ function(mmix_configure_shared_libc)
     COMMAND ${CMAKE_COMMAND} -DNM=${nm} -DIMAGE=${directory}/libc.so.1
       -DOUTPUT=${directory}
       -DSIGNAL_CANCELLATION=${LIBC_MMIX_BUILD_SIGNAL_CANCELLATION}
+      -DUSER_CONTEXT=${LIBC_MMIX_BUILD_USER_CONTEXT}
       -P ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CheckSharedLibc.cmake
     DEPENDS libc ${extra_objects} ${objects} "${directory}/exports.map"
       "${LIBC_MMIX_SHARED_BUILTINS}"

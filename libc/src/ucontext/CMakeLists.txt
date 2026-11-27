@@ -15,3 +15,9 @@ add_entrypoint_object(
   DEPENDS
     .${LIBC_TARGET_ARCHITECTURE}.setcontext
 )
+
+if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix" AND LIBC_TARGET_OS STREQUAL "linux")
+  foreach(entry makecontext swapcontext)
+    add_entrypoint_object(${entry} ALIAS DEPENDS .mmix.${entry})
+  endforeach()
+endif()

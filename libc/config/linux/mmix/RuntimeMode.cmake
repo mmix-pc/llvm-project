@@ -274,6 +274,7 @@ function(mmix_check_runtime_mode)
       # register-stack service; they do not introduce shared libc state.
       if(variable STREQUAL "LIBC_MMIX_BUILD_SHARED_LIBC" OR
          variable STREQUAL "LIBC_MMIX_BUILD_JUMP_SAVE" OR
+         variable STREQUAL "LIBC_MMIX_BUILD_USER_CONTEXT" OR
          variable STREQUAL "LIBC_MMIX_BUILD_SIGNAL_CANCELLATION" OR
          variable STREQUAL "LIBC_MMIX_BUILD_AIO")
         continue()

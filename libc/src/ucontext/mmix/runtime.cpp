@@ -1,0 +1,549 @@
+//===-- MMIX Linux user-context runtime ----------------------------------===//
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+#include "runtime.h"
+#include "hdr/errno_macros.h"
+#include "hdr/signal_macros.h"
+#include "hdr/sys_mman_macros.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
+#include "src/__support/OSUtil/linux/syscall.h"
+#include "src/__support/libc_errno.h"
+#include "src/__support/macros/attributes.h"
+#include "src/__support/threads/linux/mmix/cancellation_point.h"
+#include "src/__support/threads/linux/mmix/lifecycle.h"
+#include "src/__support/threads/linux/mmix/unwind_root.h"
+#include "src/pthread/pthread_exit.h"
+#include "src/setjmp/mmix/linux/jump_cleanup.h"
+#include "src/signal/linux/mmix/private_signals.h"
+#include "src/stdlib/abort.h"
+#include <asm/rstack.h>
+#include <asm/rstack_context.h>
+#include <asm/unistd.h>
+#include <stdint.h>
+
+namespace LIBC_NAMESPACE_DECL {
+namespace mmix_context {
+using mmix::UnwindRoot;
+constexpr unsigned long MAGIC = 0x4d4d495843545801UL;
+constexpr size_t AREA = 65536;
+constexpr size_t MIN_ORDINARY = 32768;
+enum Kind : unsigned long { Invalid, Captured, Prepared };
+// The application stack also owns its saved register prefix. No heap object
+// is retained for an application context after its ordinary stack is abandoned.
+struct Stack {
+  UnwindRoot root{};
+  uintptr_t low = 0, high = 0;
+  void *image = nullptr;
+  size_t capacity = 0;
+};
+struct Record {
+  alignas(8) unsigned char opaque[MMIX_CONTEXT_CAPTURE_SPACE];
+  Kind kind;
+  int error;
+  long pid;
+  mmix::ThreadControl *owner;
+  Stack *stack;
+  UnwindRoot root;
+  unsigned long arithmetic;
+};
+struct Startup {
+  Stack stack;
+  void (*function)();
+  ucontext_t *link;
+  unsigned long argc, mask, arithmetic;
+  // The assembly marshaller reads a pointer rather than a fixed struct offset.
+  unsigned long *arguments;
+};
+struct Target {
+  Record record{};
+  const ucontext_t *object = nullptr;
+  uint64_t mask = 0;
+};
+struct Gate {
+  UnwindRoot *destination;
+  const UnwindRoot *source;
+  Stack **active_address;
+  Stack *active;
+  const ucontext_t **capture_address;
+  const ucontext_t *capture;
+  unsigned long *initial_address;
+  unsigned long initial;
+  uint64_t *loader_chain_address;
+  uint64_t loader_chain;
+};
+// One guarded peer domain is reused for all disconnected application stacks.
+// Its coordinator has independent storage: it never resumes an abandoned
+// application frame merely to reach a new context.
+struct Runtime {
+  long pid = 0;
+  Stack home{}, coordinator{};
+  Stack *active = nullptr, *origin = nullptr;
+  uint64_t home_handle = 0, peer_handle = 0, generation = 0;
+  void *mapping = nullptr;
+  Target target{};
+  int error = 0;
+  Gate gate{};
+  UnwindRoot gate_root{};
+  const ucontext_t *capture = nullptr, *capture_target = nullptr;
+  unsigned long initial_capture = 0;
+  uint64_t capture_mask = 0;
+  // Kernel capture requires one VMA. Page-contained TLS staging admits a
+  // public ucontext whose storage straddles an ELF data/BSS VMA boundary.
+  alignas(512) unsigned char capture_buffer[MMIX_CONTEXT_CAPTURE_SPACE]{};
+};
+static LIBC_CONSTINIT LIBC_THREAD_LOCAL Runtime runtime;
+extern "C" {
+void __llvm_libc_mmix_context_gateway();
+void __llvm_libc_mmix_context_invoke(void (*)(), const unsigned long *, size_t);
+}
+static_assert(sizeof(Record) <= sizeof(mcontext_t));
+static_assert(offsetof(ucontext_t, uc_mcontext) == 168);
+static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 80);
+static_assert(MMIX_RSTACK_CONTEXT_VERSION == 1);
+static Record &record(ucontext_t *u) {
+  return *reinterpret_cast<Record *>(&u->uc_mcontext);
+}
+static const Record &record(const ucontext_t *u) {
+  return *reinterpret_cast<const Record *>(&u->uc_mcontext);
+}
+static long call(unsigned long op, unsigned long a = 0, unsigned long b = 0,
+                 unsigned long c = 0) {
+  return syscall_impl(__NR_mmix_rstack_context, op, a, b, c, 0, 0);
+}
+static int failure(int error) {
+  libc_errno = error;
+  return -1;
+}
+static uint64_t block() {
+  uint64_t all = ~uint64_t(0), old = 0;
+  if (syscall_impl(__NR_rt_sigprocmask, SIG_SETMASK,
+                   reinterpret_cast<long>(&all), reinterpret_cast<long>(&old),
+                   8))
+    __builtin_trap();
+  return old;
+}
+static void mask(uint64_t value) {
+  if (syscall_impl(__NR_rt_sigprocmask, SIG_SETMASK,
+                   reinterpret_cast<long>(&value), 0, 8))
+    __builtin_trap();
+}
+struct CxxGlobals {
+  void *caught;
+  unsigned uncaught;
+};
+extern "C" CxxGlobals *__cxa_get_globals_fast()
+    __attribute__((weak, visibility("default")));
+static bool idle() {
+  auto *c = mmix::current_control;
+  if (!c || c->vfork_state || !c->unwind_root.active ||
+      c->unwind_root.kind != mmix::UnwindRootKind::Thread ||
+      !mmix::context_unwind_idle() || mmix::jump_cleanup_head ||
+      c->cancellation_point.load() || c->cancellation_transfer.load() ||
+      c->cancellation_suppression.load() || c->cancellation.terminal())
+    return false;
+#ifdef LIBC_MMIX_SHARED_STARTUP
+  if (c->loader_scopes.load() || c->loader_callbacks.load())
+    return false;
+#endif
+  if (__cxa_get_globals_fast) {
+    auto *g = __cxa_get_globals_fast();
+    if (g && (g->caught || g->uncaught))
+      return false;
+  }
+  mmix_rstack_query q{};
+  return !syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&q)) &&
+         q.chain_id == c->unwind_root.chain;
+}
+static int initialize() {
+  long version = call(MMIX_RSTACK_CTX_QUERY);
+  if (version < 0)
+    return static_cast<int>(-version);
+  if (version != MMIX_RSTACK_CONTEXT_VERSION)
+    return ENOTSUP;
+  long pid = syscall_impl(__NR_getpid);
+  if (runtime.pid != pid) {
+    // A child inherits its running stack, but not the parent's context handles.
+    uintptr_t low = runtime.active ? runtime.active->low : 0;
+    uintptr_t high = runtime.active ? runtime.active->high : 0;
+    void *old_mapping = runtime.mapping;
+    runtime = Runtime{};
+    runtime.pid = pid;
+    runtime.home.low = low;
+    runtime.home.high = high;
+    runtime.active = &runtime.home;
+    if (old_mapping)
+      syscall_impl(__NR_munmap, reinterpret_cast<long>(old_mapping), 2 * AREA);
+  }
+  runtime.active->root = mmix::current_control->unwind_root;
+  if (runtime.generation < runtime.active->root.generation)
+    runtime.generation = runtime.active->root.generation;
+  return 0;
+}
+static uint64_t requested(uint64_t value, uint64_t previous) {
+  uint64_t result = mmix::public_replacement_mask(value, previous);
+  return mmix::cancellation_private_block() ? result | mmix::CANCEL_MASK
+                                            : result & ~mmix::CANCEL_MASK;
+}
+static int target(const ucontext_t *u, uint64_t previous, Target &out) {
+  if (!u || u->uc_flags != MAGIC)
+    return EINVAL;
+  const auto &r = record(u);
+  if (r.kind == Invalid)
+    return r.error ? r.error : EINVAL;
+  if (r.pid != runtime.pid || r.owner != mmix::current_control || !r.stack ||
+      (r.kind != Captured && r.kind != Prepared))
+    return EINVAL;
+  if (r.kind == Captured && (!r.root.active || r.root.owner != r.owner))
+    return EINVAL;
+  out.record = r;
+  out.object = u;
+  out.mask = requested(u->uc_sigmask.__signals[0], previous);
+  reinterpret_cast<mmix_context_image_header *>(out.record.opaque)->mask =
+      out.mask;
+  return 0;
+}
+static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
+                                 const ucontext_t *u = nullptr) {
+  runtime.gate_root = root;
+  runtime.gate = {&mmix::current_control->unwind_root,
+                  &runtime.gate_root,
+                  &runtime.active,
+                  s,
+                  &runtime.capture,
+                  u,
+                  &runtime.initial_capture,
+                  0,
+#ifdef LIBC_MMIX_SHARED_STARTUP
+                  &mmix::current_control->loader_chain,
+#else
+                  nullptr,
+#endif
+                  root.chain};
+  return {reinterpret_cast<uintptr_t>(__llvm_libc_mmix_context_gateway),
+          reinterpret_cast<uintptr_t>(&runtime.gate)};
+}
+extern "C" bool __llvm_libc_mmix_context_bounds(uintptr_t *low,
+                                                uintptr_t *high) {
+  if (!runtime.active || runtime.active == &runtime.coordinator ||
+      !runtime.active->low || !runtime.active->high)
+    return false;
+  *low = runtime.active->low;
+  *high = runtime.active->high;
+  return true;
+}
+extern "C" void __llvm_libc_mmix_context_cleanup() {
+  if (runtime.mapping) {
+    void *p = runtime.mapping;
+    runtime.mapping = nullptr;
+    syscall_impl(__NR_munmap, reinterpret_cast<long>(p), 2 * AREA);
+  }
+}
+static int resume(Target &t) {
+  auto gate = gateway(t.record.stack, t.record.root, t.object);
+  long result = call(MMIX_RSTACK_CTX_RESUME_LIVE,
+                     reinterpret_cast<uintptr_t>(t.record.opaque),
+                     reinterpret_cast<uintptr_t>(&gate));
+  return static_cast<int>(-result);
+}
+static void invoke(void *argument);
+[[noreturn]] static void start(void *argument) {
+  auto *s = static_cast<Startup *>(argument);
+  auto &root = mmix::current_control->unwind_root;
+  if (runtime.generation == UINT64_MAX)
+    __builtin_trap();
+  root.active = false;
+  root.generation = runtime.generation;
+  mmix::run_with_context_root(*mmix::current_control, invoke, s);
+  LIBC_NAMESPACE::abort();
+}
+static mmix_context_create fresh(Stack *stack, uint64_t desired) {
+  auto *s = reinterpret_cast<Startup *>(stack);
+  s->mask = desired;
+  return {MMIX_RSTACK_CONTEXT_VERSION,
+          sizeof(mmix_context_create),
+          stack->low,
+          stack->high - stack->low,
+          stack->high,
+          reinterpret_cast<uintptr_t>(start),
+          reinterpret_cast<uintptr_t>(s),
+          ~uint64_t(0)};
+}
+// All coordinator execution keeps signals blocked. The gate installs the
+// destination root and TLS identity before the kernel restores its user mask.
+[[noreturn]] static void coordinate(void *) {
+  for (;;) {
+    Stack *destination =
+        runtime.error ? runtime.origin : runtime.target.record.stack;
+    if (destination == &runtime.home) {
+      auto gate = gateway(&runtime.home, runtime.home.root);
+      long result = call(MMIX_RSTACK_CTX_SWAP_GATED, runtime.home_handle,
+                         reinterpret_cast<uintptr_t>(&runtime.peer_handle),
+                         reinterpret_cast<uintptr_t>(&gate));
+      if (result < 0)
+        __builtin_trap();
+      continue;
+    }
+    mmix_context_transfer transfer{};
+    transfer.output = reinterpret_cast<uintptr_t>(runtime.coordinator.image);
+    transfer.capacity = runtime.coordinator.capacity;
+    mmix_context_gate gate;
+    if (!runtime.error && runtime.target.record.kind == Prepared) {
+      transfer.fresh = fresh(destination, runtime.target.mask);
+      gate = gateway(destination, UnwindRoot{});
+    } else {
+      auto *image =
+          static_cast<mmix_context_image_header *>(destination->image);
+      transfer.input = reinterpret_cast<uintptr_t>(image);
+      transfer.length = image->bytes;
+      if (!runtime.error)
+        transfer.capture =
+            reinterpret_cast<uintptr_t>(runtime.target.record.opaque);
+      gate = gateway(destination,
+                     runtime.error ? destination->root
+                                   : runtime.target.record.root,
+                     runtime.error ? nullptr : runtime.target.object);
+    }
+    transfer.gateway = gate.pc;
+    transfer.argument = gate.argument;
+    long result =
+        call(MMIX_RSTACK_CTX_TRANSFER, reinterpret_cast<uintptr_t>(&transfer));
+    if (result < 0) {
+      if (runtime.error)
+        __builtin_trap();
+      runtime.error = static_cast<int>(-result);
+    }
+  }
+}
+static int coordinator() {
+  if (runtime.peer_handle)
+    return 0;
+  if (!runtime.mapping) {
+    long p = syscall_impl(__NR_mmap, 0, 2 * AREA, PROT_READ | PROT_WRITE,
+                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (p < 0 && p >= -4095)
+      return static_cast<int>(-p);
+    runtime.mapping = reinterpret_cast<void *>(p);
+    runtime.coordinator.image = runtime.mapping;
+    runtime.coordinator.capacity = AREA;
+    runtime.coordinator.low = static_cast<uintptr_t>(p) + AREA;
+    runtime.coordinator.high = static_cast<uintptr_t>(p) + 2 * AREA;
+  }
+  mmix_context_create req{MMIX_RSTACK_CONTEXT_VERSION,
+                          sizeof(req),
+                          runtime.coordinator.low,
+                          AREA,
+                          runtime.coordinator.high,
+                          reinterpret_cast<uintptr_t>(coordinate),
+                          0,
+                          ~uint64_t(0)};
+  long result = call(MMIX_RSTACK_CTX_CREATE, reinterpret_cast<uintptr_t>(&req),
+                     reinterpret_cast<uintptr_t>(&runtime.peer_handle));
+  return static_cast<int>(-result);
+}
+static int transfer(Target &to, uint64_t previous) {
+  if (to.record.kind == Captured && to.record.stack == runtime.active) {
+    int error = resume(to);
+    mask(previous);
+    return failure(error);
+  }
+  int error = coordinator();
+  if (error) {
+    mask(previous);
+    return failure(error);
+  }
+  runtime.origin = runtime.active;
+  runtime.origin->root = mmix::current_control->unwind_root;
+  runtime.target = to;
+  runtime.error = 0;
+  for (;;) {
+    auto gate = gateway(&runtime.coordinator, UnwindRoot{});
+    long result;
+    if (runtime.active == &runtime.home) {
+      result = call(MMIX_RSTACK_CTX_SWAP_GATED, runtime.peer_handle,
+                    reinterpret_cast<uintptr_t>(&runtime.home_handle),
+                    reinterpret_cast<uintptr_t>(&gate));
+    } else {
+      auto *image =
+          static_cast<mmix_context_image_header *>(runtime.coordinator.image);
+      mmix_context_transfer q{};
+      q.output = reinterpret_cast<uintptr_t>(runtime.active->image);
+      q.capacity = runtime.active->capacity;
+      q.input = reinterpret_cast<uintptr_t>(image);
+      q.length = image->bytes;
+      q.gateway = gate.pc;
+      q.argument = gate.argument;
+      result = call(MMIX_RSTACK_CTX_TRANSFER, reinterpret_cast<uintptr_t>(&q));
+    }
+    if (result < 0) {
+      mask(previous);
+      return failure(static_cast<int>(-result));
+    }
+    if (runtime.error) {
+      error = runtime.error;
+      runtime.error = 0;
+      mask(previous);
+      return failure(error);
+    }
+    // Only the original domain returns here on a successful routed restore.
+    // Peer windows are entered through their captured caller continuation.
+    if (runtime.active != &runtime.home)
+      __builtin_trap();
+    runtime.error = resume(runtime.target);
+    // A rejected home capture must report back to the still-live origin.
+  }
+}
+int activate(const ucontext_t *u) {
+  uint64_t previous = block();
+  if (!idle()) {
+    mask(previous);
+    return failure(EBUSY);
+  }
+  int error = initialize();
+  Target to;
+  if (!error)
+    error = target(u, previous, to);
+  if (error) {
+    mask(previous);
+    return failure(error);
+  }
+  return transfer(to, previous);
+}
+static intptr_t capture(ucontext_t *u, const ucontext_t *to) {
+  if (!u || u == to)
+    return failure(EINVAL);
+  uint64_t previous = block();
+  if (!idle()) {
+    mask(previous);
+    return failure(EBUSY);
+  }
+  int error = initialize();
+  Target checked;
+  if (!error && to)
+    error = target(to, previous, checked);
+  if (error) {
+    mask(previous);
+    return failure(error);
+  }
+  Record r{};
+  r.kind = Captured;
+  r.pid = runtime.pid;
+  r.owner = mmix::current_control;
+  r.stack = runtime.active;
+  r.root = r.owner->unwind_root;
+  r.arithmetic = fputil::FEnv::read();
+  record(u) = r;
+  u->uc_flags = MAGIC;
+  u->uc_sigmask = {};
+  u->uc_sigmask.__signals[0] = previous & ~mmix::private_signal_mask;
+  runtime.capture = u;
+  runtime.capture_target = to;
+  runtime.initial_capture = 1;
+  runtime.capture_mask = previous;
+  return reinterpret_cast<intptr_t>(runtime.capture_buffer);
+}
+extern "C" intptr_t __llvm_libc_mmix_context_prepare_get(ucontext_t *u) {
+  return capture(u, nullptr);
+}
+extern "C" intptr_t __llvm_libc_mmix_context_prepare_swap(ucontext_t *u,
+                                                          const ucontext_t *v) {
+  return capture(u, v);
+}
+extern "C" int __llvm_libc_mmix_context_finish(long status) {
+  if (status < 0) {
+    const_cast<ucontext_t *>(runtime.capture)->uc_flags = 0;
+    mask(runtime.capture_mask);
+    return failure(static_cast<int>(-status));
+  }
+  if (!runtime.initial_capture)
+    return 0;
+  runtime.initial_capture = 0;
+  __builtin_memcpy(record(const_cast<ucontext_t *>(runtime.capture)).opaque,
+                   runtime.capture_buffer, MMIX_CONTEXT_CAPTURE_SPACE);
+  uint64_t previous = runtime.capture_mask;
+  if (runtime.capture_target) {
+    Target to;
+    int error = target(runtime.capture_target, previous, to);
+    if (error) {
+      mask(previous);
+      return failure(error);
+    }
+    return transfer(to, previous);
+  }
+  mask(previous);
+  return 0;
+}
+void prepare(ucontext_t *u, void (*function)(), int argc, va_list ap) {
+  if (!u)
+    return;
+  Record old{};
+  bool initialized = u->uc_flags == MAGIC && record(u).kind == Captured;
+  if (initialized)
+    old = record(u);
+  auto reject = [&](int e) {
+    record(u) = {};
+    record(u).error = e;
+    u->uc_flags = MAGIC;
+  };
+  if (!initialized || !function || argc < 0 || u->uc_stack.ss_flags ||
+      (reinterpret_cast<uintptr_t>(function) & 3)) {
+    reject(EINVAL);
+    return;
+  }
+  uintptr_t begin = reinterpret_cast<uintptr_t>(u->uc_stack.ss_sp);
+  size_t length = u->uc_stack.ss_size;
+  if (begin > UINTPTR_MAX - length || begin > UINTPTR_MAX - 7) {
+    reject(EINVAL);
+    return;
+  }
+  uintptr_t low = (begin + 7) & ~uintptr_t(7),
+            high = (begin + length) & ~uintptr_t(7);
+  size_t count =
+      static_cast<size_t>(argc) < 16 ? 16 : static_cast<size_t>(argc);
+  if (count > (SIZE_MAX - sizeof(Startup)) / 8 || high <= low) {
+    reject(ENOMEM);
+    return;
+  }
+  size_t bytes = sizeof(Startup) + count * 8;
+  size_t image = ((high - low) / 2) & ~size_t(7);
+  if (image < 8192 || bytes > high - low - image ||
+      high - low - image - bytes < MIN_ORDINARY) {
+    reject(ENOMEM);
+    return;
+  }
+  auto *s = reinterpret_cast<Startup *>(high - bytes);
+  *s = Startup{};
+  s->stack.low = low + image;
+  s->stack.high = reinterpret_cast<uintptr_t>(s);
+  s->stack.image = reinterpret_cast<void *>(low);
+  s->stack.capacity = image;
+  s->function = function;
+  s->link = u->uc_link;
+  s->argc = static_cast<unsigned long>(argc);
+  s->arithmetic = old.arithmetic;
+  s->arguments = reinterpret_cast<unsigned long *>(s + 1);
+  for (size_t i = 0; i < count; ++i)
+    s->arguments[i] =
+        i < static_cast<size_t>(argc)
+            ? static_cast<unsigned long>(static_cast<long>(va_arg(ap, int)))
+            : 0;
+  record(u) = old;
+  record(u).kind = Prepared;
+  record(u).stack = &s->stack;
+}
+static void invoke(void *argument) {
+  auto *s = static_cast<Startup *>(argument);
+  s->stack.root = mmix::current_control->unwind_root;
+  runtime.generation = s->stack.root.generation;
+#ifdef LIBC_MMIX_SHARED_STARTUP
+  mmix::current_control->loader_chain = s->stack.root.chain;
+#endif
+  fputil::FEnv::write(s->arithmetic);
+  mask(s->mask);
+  __llvm_libc_mmix_context_invoke(s->function, s->arguments, s->argc);
+  if (s->link) {
+    activate(s->link);
+    LIBC_NAMESPACE::abort();
+  }
+  LIBC_NAMESPACE::pthread_exit(nullptr);
+}
+} // namespace mmix_context
+} // namespace LIBC_NAMESPACE_DECL

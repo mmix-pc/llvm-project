@@ -29,6 +29,18 @@ foreach(kind defined undefined)
         signal_imports)
       list(APPEND allowed ${signal_imports})
     endif()
+    if(USER_CONTEXT)
+      # The full C++ provider supplies catch-state admission. A C-only
+      # bootstrap may omit it, so this import must remain weak.
+      list(APPEND allowed __cxa_get_globals_fast)
+      if("__cxa_get_globals_fast" IN_LIST actual)
+        execute_process(COMMAND "${NM}" -D --undefined-only --format=posix "${IMAGE}"
+          RESULT_VARIABLE result OUTPUT_VARIABLE imports)
+        if(NOT result EQUAL 0 OR NOT imports MATCHES "__cxa_get_globals_fast w ")
+          message(FATAL_ERROR "User context catch-state admission must be a weak import")
+        endif()
+      endif()
+    endif()
     foreach(symbol IN LISTS actual)
       if(NOT symbol IN_LIST allowed)
         message(FATAL_ERROR "Unexpected shared libc dependency: ${symbol}")
