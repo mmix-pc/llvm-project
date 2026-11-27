@@ -15,6 +15,13 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
 
+// When no cleanup checkpoint exists, the save bridge can instead record a
+// context stack descriptor, tagged with bit 1 in the private save_mask word.
+// The descriptor is owned by the application's live context stack.
+extern LIBC_CONSTINIT LIBC_THREAD_LOCAL void *jump_context
+    asm("__llvm_libc_mmix_jump_context")
+        __attribute__((tls_model("initial-exec"), visibility("hidden")));
+
 // The assembly save bridge reads this pointer without creating a call window
 // or invoking a dynamic TLS resolver. Publish/remove nodes only with signals
 // blocked; the saved pointer denotes a live call, not a request/result owner.

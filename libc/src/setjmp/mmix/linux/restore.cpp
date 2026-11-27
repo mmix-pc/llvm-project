@@ -17,6 +17,11 @@
 
 extern "C" [[noreturn]] void __llvm_libc_mmix_jump_landing();
 extern "C" [[noreturn]] void __llvm_libc_mmix_jump_fail();
+#ifdef LIBC_MMIX_JUMP_CLEANUP
+extern "C" void __llvm_libc_mmix_context_jump(const __jmp_buf *, int,
+                                              unsigned long)
+    __attribute__((weak, visibility("hidden")));
+#endif
 
 static_assert(sizeof(mmix_rstack_jump) == 48 && alignof(mmix_rstack_jump) == 8);
 static_assert(__builtin_offsetof(mmix_rstack_jump, chain_id) == 0);
@@ -51,14 +56,19 @@ namespace LIBC_NAMESPACE_DECL {
                    reinterpret_cast<long>(&blocked),
                    reinterpret_cast<long>(&previous_mask), 8) != 0)
     __llvm_libc_mmix_jump_fail();
-  if ((env->save_mask & 6) ||
-      !mmix::JumpCleanupStack::unwind(
-          mmix::jump_cleanup_head,
-          reinterpret_cast<mmix::JumpCleanupStack::Node *>(env->save_mask &
-                                                           ~7UL)))
-    __llvm_libc_mmix_jump_fail();
   if (!set_mask)
     mask = previous_mask;
+  // Route only owned, disconnected user contexts. Signal-ancestor and ordinary
+  // jumps keep the kernel's existing preparation and cleanup protocol.
+  if (__llvm_libc_mmix_context_jump)
+    __llvm_libc_mmix_context_jump(env, value, mask);
+  if ((env->save_mask & 4) ||
+      ((env->save_mask & 2) && !__llvm_libc_mmix_context_jump) ||
+      !mmix::JumpCleanupStack::unwind(
+          mmix::jump_cleanup_head,
+          reinterpret_cast<mmix::JumpCleanupStack::Node *>(
+              (env->save_mask & 2) ? 0 : (env->save_mask & ~7UL))))
+    __llvm_libc_mmix_jump_fail();
   set_mask = true;
 #endif
   const mmix_rstack_jump request = {

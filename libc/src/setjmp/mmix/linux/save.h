@@ -41,13 +41,25 @@ static_assert(__builtin_offsetof(mmix_rstack_query, sigmask) == 8);
   "ADDU r255, r255, r249\n"                                                    \
   "LDOU r255, r255, 0\n"                                                       \
   "LDOU r255, r230, r255\n"                                                    \
+  "BNZ r255, 7f\n"                                                             \
+  "GETA r255, 6f\n"                                                            \
+  "LDOU r249, r255, 0\n"                                                       \
+  "ADDU r255, r255, r249\n"                                                    \
+  "LDOU r255, r255, 0\n"                                                       \
+  "LDOU r255, r230, r255\n"                                                    \
+  "BZ r255, 7f\n"                                                              \
+  "OR r255, r255, 2\n"                                                         \
+  "7:\n"                                                                       \
   "OR r255, r255, r248\n"                                                      \
   "STOU r255, r250, 16\n"
 #define MMIX_CLEANUP_LITERAL                                                   \
   ".p2align 3\n"                                                               \
   "8:\n"                                                                       \
   ".hidden __llvm_libc_mmix_jump_cleanup_head\n"                               \
-  ".mmix_gottprel_pc64 __llvm_libc_mmix_jump_cleanup_head\n"
+  ".mmix_gottprel_pc64 __llvm_libc_mmix_jump_cleanup_head\n"                   \
+  "6:\n"                                                                       \
+  ".hidden __llvm_libc_mmix_jump_context\n"                                    \
+  ".mmix_gottprel_pc64 __llvm_libc_mmix_jump_context\n"
 #else
 #define MMIX_SAVE_CLEANUP "STOU r248, r250, 16\n"
 #define MMIX_CLEANUP_LITERAL ""

@@ -12,6 +12,8 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
 
+LIBC_CONSTINIT LIBC_THREAD_LOCAL void *jump_context = nullptr;
+
 LIBC_CONSTINIT LIBC_THREAD_LOCAL JumpCleanupStack::Node *jump_cleanup_head =
     nullptr;
 
