@@ -128,3 +128,7 @@ add_entrypoint_object(
     libc.src.__support.common
     .mknodat
 )
+
+if(TARGET libc.src.sys.stat.${LIBC_TARGET_OS}.statx)
+  add_entrypoint_object(statx ALIAS DEPENDS .${LIBC_TARGET_OS}.statx)
+endif()

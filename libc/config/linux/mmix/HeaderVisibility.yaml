@@ -247,8 +247,10 @@ sys/select.h:
     pselect: __LIBC_USE_POSIX2001
 sys/stat.h:
   types:
+    struct_statx: __LIBC_USE_GNU
     struct_timeval: __LIBC_USE_DEFAULT
   functions:
+    statx: __LIBC_USE_GNU
     fchmodat: __LIBC_USE_POSIX2008
     fstatat: __LIBC_USE_POSIX2008
     futimens: __LIBC_USE_POSIX2008

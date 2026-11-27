@@ -16,6 +16,9 @@ include = out / "include"
 include.mkdir(exist_ok=True)
 # Isolate the loff_t namespace check from host Linux headers. The generated
 # target-header audit separately uses the actual MMIX UAPI.
+# The namespace-only probe does not consume kernel metadata layouts.
+(include / "linux").mkdir(exist_ok=True)
+(include / "linux/stat.h").write_text("struct statx;\n")
 (include / "asm").mkdir(exist_ok=True)
 (include / "asm/posix_types.h").write_text("typedef long long __kernel_loff_t;\n")
 for name in ("llvm-libc-types", "llvm-libc-macros"):
@@ -63,7 +66,8 @@ for language in ("c", "c++"):
                 ("ftw", "nftw", True),
                 ("poll", "ppoll", posix >= 202405),
                 ("sys/select", "pselect", posix >= 200112),
-                ("sys/stat", "fstatat", posix >= 200809)):
+                ("sys/stat", "fstatat", posix >= 200809),
+                ("sys/stat", "statx", gnu)):
             prefix = '#include <' + header + '.h>\n'
             result = compile(prefix + 'void probe(void) { (void)&' + name + '; }\n')
             if active:

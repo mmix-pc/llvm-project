@@ -267,3 +267,21 @@ add_libc_test(
     libc.test.UnitTest.ErrnoCheckingTest
     libc.test.UnitTest.ErrnoSetterMatcher
 )
+
+if(LIBC_TARGET_OS STREQUAL "linux")
+  add_libc_test(
+    statx_test
+    SUITE libc_sys_stat_unittests
+    SRCS statx_test.cpp ${LIBC_SOURCE_DIR}/src/sys/stat/linux/statx.cpp
+    DEPENDS
+      libc.hdr.types.struct_statx
+      libc.hdr.fcntl_macros
+      libc.src.__support.OSUtil.linux.syscall_wrappers.statx
+      libc.src.__support.common
+      libc.src.__support.libc_errno
+      libc.src.fcntl.open
+      libc.src.unistd.write
+      libc.src.unistd.close
+      libc.src.unistd.unlink
+  )
+endif()
