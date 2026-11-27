@@ -77,7 +77,7 @@ include(${SOURCE}/libcxxabi/src/mmix/Sources.cmake)
 foreach(source cxa_exception.cpp cxa_guard.cpp private_typeinfo.cpp
                mmix/ContextState.cpp cxa_default_handlers.cpp
                mmix/cxa_thread_atexit.cpp mmix/loader_callbacks.cpp
-               mmix/ExceptionStorage.cpp mmix/ForcedCatch.cpp)
+               mmix/ExceptionStorage.cpp mmix/ForcedCatch.cpp mmix/CatchEntry.cpp)
   if(NOT source IN_LIST LIBCXXABI_SOURCES)
     message(FATAL_ERROR "Missing ABI component: ${source}")
   endif()
@@ -86,11 +86,16 @@ get_source_file_property(guard_definitions cxa_guard.cpp COMPILE_DEFINITIONS)
 get_source_file_property(exception_definitions cxa_exception.cpp COMPILE_DEFINITIONS)
 list(LENGTH exception_definitions exception_definition_count)
 get_source_file_property(registration_options mmix/cxa_thread_atexit.cpp COMPILE_OPTIONS)
+get_source_file_property(catch_entry_options mmix/CatchEntry.cpp COMPILE_OPTIONS)
 if(cxa_thread_atexit.cpp IN_LIST LIBCXXABI_SOURCES OR
    NOT guard_definitions STREQUAL "_LIBCXXABI_USE_FUTEX" OR
    NOT "_LIBCXXABI_MMIX_EXCEPTION_OWNERS" IN_LIST exception_definitions OR
    NOT "_LIBCXXABI_MMIX_FORCED_CATCH" IN_LIST exception_definitions OR
-   NOT exception_definition_count EQUAL 2 OR
+   NOT "_LIBCXXABI_BEGIN_CATCH_NAME=__cxa_mmix_begin_catch_impl" IN_LIST exception_definitions OR
+   NOT "_LIBCXXABI_END_CATCH_NAME=__cxa_mmix_end_catch_impl" IN_LIST exception_definitions OR
+   NOT "_LIBCXXABI_DESTROY_EXCEPTION=mmix::destroy_context_exception" IN_LIST exception_definitions OR
+   NOT exception_definition_count EQUAL 5 OR
+   NOT catch_entry_options STREQUAL "-fno-exceptions" OR
    NOT registration_options STREQUAL "-fno-exceptions")
   message(FATAL_ERROR "Wrong shared ABI guard or TLS registration policy")
 endif()

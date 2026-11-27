@@ -10,7 +10,12 @@
 #include "../cxa_exception.h"
 
 namespace __cxxabiv1 {
+// Rename only entry definitions. Internal ABI calls still traverse the public
+// wrappers and retire propagation ownership just like compiler-generated calls.
+extern "C" void* __cxa_mmix_begin_catch_impl(void*) noexcept;
+extern "C" void __cxa_mmix_end_catch_impl();
 namespace mmix {
+_LIBCXXABI_HIDDEN void destroy_context_exception(void*, decltype(__cxa_exception::exceptionDestructor));
 _LIBCXXABI_HIDDEN bool forced_catch_idle();
 _LIBCXXABI_HIDDEN bool begin_forced_catch(_Unwind_Exception*, __cxa_eh_globals*, void*&);
 _LIBCXXABI_HIDDEN bool end_forced_catch(__cxa_eh_globals*);

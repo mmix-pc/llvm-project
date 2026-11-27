@@ -460,8 +460,11 @@ to terminate or unexpected during unwinding.
 * If we haven't terminated, assume the exception object is just past the
   _Unwind_Exception and return a pointer to that.
 */
+#ifndef _LIBCXXABI_BEGIN_CATCH_NAME
+#define _LIBCXXABI_BEGIN_CATCH_NAME __cxa_begin_catch
+#endif
 void*
-__cxa_begin_catch(void* unwind_arg) throw()
+_LIBCXXABI_BEGIN_CATCH_NAME(void* unwind_arg) throw()
 {
     _Unwind_Exception* unwind_exception = static_cast<_Unwind_Exception*>(unwind_arg);
     bool native_exception = __isOurExceptionClass(unwind_exception);
@@ -534,7 +537,10 @@ For a foreign exception:
 * If it has been rethrown, there is nothing to do.
 * Otherwise delete the exception and pop the catch stack to empty.
 */
-void __cxa_end_catch() {
+#ifndef _LIBCXXABI_END_CATCH_NAME
+#define _LIBCXXABI_END_CATCH_NAME __cxa_end_catch
+#endif
+void _LIBCXXABI_END_CATCH_NAME() {
   static_assert(sizeof(__cxa_exception) == sizeof(__cxa_dependent_exception),
                 "sizeof(__cxa_exception) must be equal to "
                 "sizeof(__cxa_dependent_exception)");
@@ -714,6 +720,9 @@ __cxa_increment_exception_refcount(void *thrown_object) throw() {
 
     Requires:  If thrown_object is not NULL, it is a native exception.
 */
+#ifndef _LIBCXXABI_DESTROY_EXCEPTION
+#define _LIBCXXABI_DESTROY_EXCEPTION(object, destructor) ((destructor)(object))
+#endif
 _LIBCXXABI_NO_CFI
 void __cxa_decrement_exception_refcount(void *thrown_object) throw() {
     if (thrown_object != NULL )
@@ -722,7 +731,7 @@ void __cxa_decrement_exception_refcount(void *thrown_object) throw() {
         if (std::__libcpp_atomic_add(&exception_header->referenceCount, size_t(-1)) == 0)
         {
             if (NULL != exception_header->exceptionDestructor)
-                exception_header->exceptionDestructor(thrown_object);
+                _LIBCXXABI_DESTROY_EXCEPTION(thrown_object, exception_header->exceptionDestructor);
             __cxa_free_exception(thrown_object);
         }
     }

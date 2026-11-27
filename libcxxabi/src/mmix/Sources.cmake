@@ -8,13 +8,16 @@ if(MMIX_LINUX_SHARED_RUNTIME_VALIDATED)
   list(REMOVE_ITEM LIBCXXABI_SOURCES cxa_thread_atexit.cpp)
   list(APPEND LIBCXXABI_SOURCES mmix/cxa_thread_atexit.cpp mmix/loader_callbacks.cpp)
   list(APPEND LIBCXXABI_SOURCES mmix/ExceptionStorage.cpp)
-  list(APPEND LIBCXXABI_SOURCES mmix/ForcedCatch.cpp mmix/ContextState.cpp)
+  list(APPEND LIBCXXABI_SOURCES mmix/ForcedCatch.cpp mmix/ContextState.cpp mmix/CatchEntry.cpp)
   list(REMOVE_ITEM LIBCXXABI_SOURCES cxa_exception_storage.cpp)
   set_property(SOURCE cxa_exception.cpp APPEND PROPERTY
-    COMPILE_DEFINITIONS _LIBCXXABI_MMIX_FORCED_CATCH)
+    COMPILE_DEFINITIONS _LIBCXXABI_MMIX_FORCED_CATCH
+    _LIBCXXABI_BEGIN_CATCH_NAME=__cxa_mmix_begin_catch_impl
+    _LIBCXXABI_END_CATCH_NAME=__cxa_mmix_end_catch_impl
+    _LIBCXXABI_DESTROY_EXCEPTION=mmix::destroy_context_exception)
   set_property(SOURCE cxa_exception.cpp mmix/ContextState.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS _LIBCXXABI_MMIX_EXCEPTION_OWNERS)
-  set_source_files_properties(mmix/cxa_thread_atexit.cpp PROPERTIES
+  set_source_files_properties(mmix/cxa_thread_atexit.cpp mmix/CatchEntry.cpp PROPERTIES
     COMPILE_OPTIONS -fno-exceptions)
   set_property(SOURCE cxa_guard.cpp APPEND PROPERTY
     COMPILE_DEFINITIONS _LIBCXXABI_USE_FUTEX)
@@ -39,16 +42,19 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR
 endif()
 list(REMOVE_ITEM LIBCXXABI_SOURCES cxa_thread_atexit.cpp)
 list(APPEND LIBCXXABI_SOURCES mmix/cxa_thread_atexit.cpp)
-list(APPEND LIBCXXABI_SOURCES mmix/ForcedCatch.cpp mmix/ContextState.cpp)
+list(APPEND LIBCXXABI_SOURCES mmix/ForcedCatch.cpp mmix/ContextState.cpp mmix/CatchEntry.cpp)
 list(REMOVE_ITEM LIBCXXABI_SOURCES cxa_exception_storage.cpp)
 # The optional context registrar may be absent from a static C++ program.
 # Resolve its weak address through the GOT instead of a direct GETA.
 set_property(SOURCE mmix/ContextState.cpp APPEND PROPERTY COMPILE_OPTIONS -fPIC)
 set_property(SOURCE cxa_exception.cpp APPEND PROPERTY
-  COMPILE_DEFINITIONS _LIBCXXABI_MMIX_FORCED_CATCH)
+  COMPILE_DEFINITIONS _LIBCXXABI_MMIX_FORCED_CATCH
+    _LIBCXXABI_BEGIN_CATCH_NAME=__cxa_mmix_begin_catch_impl
+    _LIBCXXABI_END_CATCH_NAME=__cxa_mmix_end_catch_impl
+    _LIBCXXABI_DESTROY_EXCEPTION=mmix::destroy_context_exception)
 # Registration calls only the nonthrowing libc provider, never user callbacks.
 # Do not pull exception globals or a personality into this C ABI leaf.
-set_source_files_properties(mmix/cxa_thread_atexit.cpp PROPERTIES
+set_source_files_properties(mmix/cxa_thread_atexit.cpp mmix/CatchEntry.cpp PROPERTIES
   COMPILE_OPTIONS -fno-exceptions)
 if(LIBCXXABI_MMIX_LINUX_CANCELLATION_SAFE_GUARDS)
   # Clang's guard-acquire calls cannot unwind. The existing raw futex backend
