@@ -403,9 +403,13 @@ add_header_macro(
     .llvm_libc_common_h
 )
 
+set(setjmp_declarations ../libc/include/setjmp.yaml)
+if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix" AND LIBC_TARGET_OS STREQUAL "linux")
+  set(setjmp_declarations ../libc/config/linux/mmix/JumpHeader.yaml)
+endif()
 add_header_macro(
   setjmp
-  ../libc/include/setjmp.yaml
+  ${setjmp_declarations}
   setjmp.h
   DEPENDS
     .llvm_libc_common_h
