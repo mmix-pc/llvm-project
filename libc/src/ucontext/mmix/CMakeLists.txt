@@ -8,10 +8,12 @@ add_object_library(
   HDRS runtime.h
   DEPENDS
     libc.include.llvm-libc-types.ucontext_t
+    libc.hdr.types.jmp_buf
     libc.src.__support.threads.linux.mmix.unwind_root
     libc.src.__support.threads.linux.mmix.cancellation_point
     libc.src.__support.threads.linux.mmix.cleanup
     libc.src.setjmp.mmix.jump_cleanup
+    libc.src.setjmp.mmix.jump_restore
     libc.src.__support.OSUtil.linux.linux_util
     libc.src.__support.FPUtil.fenv_impl
     libc.src.__support.libc_errno

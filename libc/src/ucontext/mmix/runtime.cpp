@@ -4,6 +4,7 @@
 #include "hdr/errno_macros.h"
 #include "hdr/signal_macros.h"
 #include "hdr/sys_mman_macros.h"
+#include "hdr/types/jmp_buf.h"
 #include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/OSUtil/linux/syscall.h"
 #include "src/__support/libc_errno.h"
@@ -26,7 +27,7 @@ using mmix::UnwindRoot;
 constexpr unsigned long MAGIC = 0x4d4d495843545801UL;
 constexpr size_t AREA = 65536;
 constexpr size_t MIN_ORDINARY = 32768;
-enum Kind : unsigned long { Invalid, Captured, Prepared };
+enum Kind : unsigned long { Invalid, Captured, Prepared, Jump };
 // The application stack also owns its saved register prefix. No heap object
 // is retained for an application context after its ordinary stack is abandoned.
 struct Stack {
@@ -69,6 +70,7 @@ struct Gate {
   unsigned long initial;
   uint64_t *loader_chain_address;
   uint64_t loader_chain;
+  void **jump_context_address;
 };
 // One guarded peer domain is reused for all disconnected application stacks.
 // Its coordinator has independent storage: it never resumes an abandoned
@@ -81,6 +83,8 @@ struct Runtime {
   void *mapping = nullptr;
   Target target{};
   int error = 0;
+  mmix_rstack_jump jump{};
+  unsigned long jump_arithmetic = 0;
   Gate gate{};
   UnwindRoot gate_root{};
   const ucontext_t *capture = nullptr, *capture_target = nullptr;
@@ -93,11 +97,13 @@ struct Runtime {
 static LIBC_CONSTINIT LIBC_THREAD_LOCAL Runtime runtime;
 extern "C" {
 void __llvm_libc_mmix_context_gateway();
+[[noreturn]] void __llvm_libc_mmix_jump_landing();
+[[noreturn]] void __llvm_libc_mmix_jump_fail();
 void __llvm_libc_mmix_context_invoke(void (*)(), const unsigned long *, size_t);
 }
 static_assert(sizeof(Record) <= sizeof(mcontext_t));
 static_assert(offsetof(ucontext_t, uc_mcontext) == 168);
-static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 80);
+static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 88);
 static_assert(MMIX_RSTACK_CONTEXT_VERSION == 1);
 static Record &record(ucontext_t *u) {
   return *reinterpret_cast<Record *>(&u->uc_mcontext);
@@ -173,6 +179,7 @@ static int initialize() {
     if (old_mapping)
       syscall_impl(__NR_munmap, reinterpret_cast<long>(old_mapping), 2 * AREA);
   }
+  mmix::jump_context = runtime.active;
   runtime.active->root = mmix::current_control->unwind_root;
   if (runtime.generation < runtime.active->root.generation)
     runtime.generation = runtime.active->root.generation;
@@ -217,7 +224,8 @@ static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
 #else
                   nullptr,
 #endif
-                  root.chain};
+                  root.chain,
+                  &mmix::jump_context};
   return {reinterpret_cast<uintptr_t>(__llvm_libc_mmix_context_gateway),
           reinterpret_cast<uintptr_t>(&runtime.gate)};
 }
@@ -294,7 +302,7 @@ static mmix_context_create fresh(Stack *stack, uint64_t desired) {
           static_cast<mmix_context_image_header *>(destination->image);
       transfer.input = reinterpret_cast<uintptr_t>(image);
       transfer.length = image->bytes;
-      if (!runtime.error)
+      if (!runtime.error && runtime.target.record.kind != Jump)
         transfer.capture =
             reinterpret_cast<uintptr_t>(runtime.target.record.opaque);
       gate = gateway(destination,
@@ -383,6 +391,13 @@ static int transfer(Target &to, uint64_t previous) {
       mask(previous);
       return failure(error);
     }
+    if (runtime.target.record.kind == Jump) {
+      // Unlike setcontext, longjmp retains the invocation floating environment.
+      fputil::FEnv::write(runtime.jump_arithmetic);
+      syscall_impl(__NR_mmix_rstack_jump,
+                   reinterpret_cast<long>(&runtime.jump));
+      __llvm_libc_mmix_jump_fail();
+    }
     // Only the original domain returns here on a successful routed restore.
     // Peer windows are entered through their captured caller continuation.
     if (runtime.active != &runtime.home)
@@ -390,6 +405,54 @@ static int transfer(Target &to, uint64_t previous) {
     runtime.error = resume(runtime.target);
     // A rejected home capture must report back to the still-live origin.
   }
+}
+// The save bridge records a descriptor only when its cleanup checkpoint is
+// empty. No registry retains abandoned application stacks or jump buffers.
+extern "C" void __llvm_libc_mmix_context_jump(const __jmp_buf *env, int value,
+                                              unsigned long desired) {
+  Stack *destination = nullptr;
+  if (env->save_mask & 2) {
+    destination = reinterpret_cast<Stack *>(env->save_mask & ~7UL);
+    if (!destination || destination->root.owner != mmix::current_control)
+      __llvm_libc_mmix_jump_fail();
+  }
+  if (!runtime.active || !runtime.mapping ||
+      runtime.pid != syscall_impl(__NR_getpid))
+    return;
+  mmix_rstack_query current{};
+  if (syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&current)) ||
+      current.chain_id == env->chain_id)
+    return;
+  // A signal handler must retain the ordinary ancestor-jump path.
+  if (current.chain_id != mmix::current_control->unwind_root.chain)
+    return;
+  if (!destination && !(env->save_mask & ~1UL) &&
+      env->chain_id == runtime.home.root.chain)
+    destination = &runtime.home;
+  if (!destination)
+    return;
+  if ((env->save_mask & 4) || !idle() || destination == runtime.active ||
+      !destination->root.active ||
+      destination->root.owner != mmix::current_control ||
+      destination->root.chain != env->chain_id ||
+      (destination != &runtime.home &&
+       (env->stack_pointer < destination->low ||
+        env->stack_pointer > destination->high)))
+    __llvm_libc_mmix_jump_fail();
+  Target to;
+  to.record.kind = Jump;
+  to.record.stack = destination;
+  to.record.root = destination->root;
+  runtime.jump_arithmetic = fputil::FEnv::read();
+  runtime.jump = {
+      env->chain_id,
+      reinterpret_cast<uintptr_t>(__llvm_libc_mmix_jump_landing),
+      reinterpret_cast<uintptr_t>(env),
+      static_cast<unsigned long>(static_cast<long>(value ? value : 1)),
+      MMIX_RSTACK_JUMP_SETMASK,
+      desired};
+  transfer(to, ~uint64_t(0));
+  __llvm_libc_mmix_jump_fail();
 }
 int activate(const ucontext_t *u) {
   uint64_t previous = block();
@@ -531,6 +594,7 @@ void prepare(ucontext_t *u, void (*function)(), int argc, va_list ap) {
 }
 static void invoke(void *argument) {
   auto *s = static_cast<Startup *>(argument);
+  mmix::jump_context = &s->stack;
   s->stack.root = mmix::current_control->unwind_root;
   runtime.generation = s->stack.root.generation;
 #ifdef LIBC_MMIX_SHARED_STARTUP
