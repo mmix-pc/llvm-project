@@ -34,6 +34,9 @@ function(mmix_configure_shared_libc)
     __cxa_atexit __cxa_finalize __cxa_thread_atexit_impl
     __llvm_libc_mmix_thread_cleanup_push __llvm_libc_mmix_thread_cleanup_pop
     __llvm_libc_mmix_thread_cleanup_push_cpp)
+  if(LIBC_MMIX_BUILD_USER_CONTEXT)
+    list(APPEND exports __llvm_libc_mmix_context_register)
+  endif()
   foreach(entry IN LISTS mmix_threaded_entrypoints)
     get_target_property(name ${entry} ENTRYPOINT_NAME)
     if(NOT name)

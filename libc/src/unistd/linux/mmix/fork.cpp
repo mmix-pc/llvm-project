@@ -32,7 +32,16 @@ namespace LIBC_NAMESPACE_DECL {
 
 // FIXME: Rejoin shared fork policy when pthread/TLS and coordinated
 // sigaction/abort/fork/spawn synchronization are supported on MMIX Linux.
+extern "C" int __llvm_libc_mmix_context_fork_admit() __attribute__((weak));
+extern "C" int __llvm_libc_mmix_context_fork_prepare() __attribute__((weak));
+extern "C" void __llvm_libc_mmix_context_fork_finish() __attribute__((weak));
 LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
+  if (__llvm_libc_mmix_context_fork_admit) {
+    if (int error = __llvm_libc_mmix_context_fork_admit()) {
+      libc_errno = error;
+      return -1;
+    }
+  }
   mmix::ProcessOperation operation;
   if (operation.error()) {
     libc_errno = operation.error();
@@ -63,7 +72,14 @@ LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
     return -1;
   }
 #endif
-  long result = mmix::fork_process().value;
+  int admission = __llvm_libc_mmix_context_fork_admit
+                      ? __llvm_libc_mmix_context_fork_admit() : 0;
+  bool provider_locked = false;
+  if (!admission && __llvm_libc_mmix_context_fork_prepare) {
+    admission = __llvm_libc_mmix_context_fork_prepare();
+    provider_locked = !admission;
+  }
+  long result = admission ? -admission : mmix::fork_process().value;
 #if LIBC_THREAD_MODE == LIBC_THREAD_MODE_PLATFORM
   if (result == 0 && !internal::restore_main_thread_after_fork())
     internal::exit(127);
@@ -74,6 +90,7 @@ LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
   // ProcessOperation excludes peers and all previous thread creation.
   mmix::finish_loader_fork(result == 0, resume_loader);
 #endif
+  if (provider_locked) __llvm_libc_mmix_context_fork_finish();
   // A created child must never be disguised as a failed fork in the parent.
   if (!linux_syscalls::rt_sigprocmask(SIG_SETMASK, &saved, nullptr))
     internal::exit(127);

@@ -38,6 +38,8 @@ struct Stack {
   void *image = nullptr;
   size_t capacity = 0;
   mmix::CleanupContext *cleanup = nullptr;
+  alignas(8) unsigned char exception_storage[64]{};
+  void *exception_state = nullptr;
   Stack *previous_owner = nullptr, *next_owner = nullptr;
   bool owned = false;
 };
@@ -80,6 +82,8 @@ struct Gate {
   void **jump_context_address;
   mmix::CleanupContext **cleanup_address;
   mmix::CleanupContext *cleanup;
+  void **exception_slot;
+  void *exception_state;
 };
 // One guarded peer domain is reused for all disconnected application stacks.
 // Its coordinator has independent storage: it never resumes an abandoned
@@ -122,7 +126,7 @@ void __llvm_libc_mmix_context_invoke(void (*)(), const unsigned long *, size_t);
 }
 static_assert(sizeof(Record) <= sizeof(mcontext_t));
 static_assert(offsetof(ucontext_t, uc_mcontext) == 168);
-static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 104);
+static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 120);
 static_assert(MMIX_RSTACK_CONTEXT_VERSION == 1);
 static Record &record(ucontext_t *u) {
   return *reinterpret_cast<Record *>(&u->uc_mcontext);
@@ -151,12 +155,41 @@ static void mask(uint64_t value) {
                    reinterpret_cast<long>(&value), 0, 8))
     __builtin_trap();
 }
-struct CxxGlobals {
-  void *caught;
-  unsigned uncaught;
-};
-extern "C" CxxGlobals *__cxa_get_globals_fast()
+extern "C" void *__cxa_get_globals_fast()
     __attribute__((weak, visibility("default")));
+extern "C" intptr_t __cxa_mmix_context_v1(unsigned, void *)
+    __attribute__((weak, visibility("default")));
+using ExceptionProvider = intptr_t (*)(unsigned, void *);
+static LIBC_CONSTINIT LIBC_THREAD_LOCAL ExceptionProvider registered_provider;
+static LIBC_CONSTINIT LIBC_THREAD_LOCAL ExceptionProvider fork_provider;
+static ExceptionProvider exception_provider() {
+  return registered_provider ? registered_provider : __cxa_mmix_context_v1;
+}
+extern "C" __attribute__((visibility("default"))) int
+__llvm_libc_mmix_context_register(ExceptionProvider provider) {
+  if (!provider || (registered_provider && registered_provider != provider) ||
+      (__cxa_mmix_context_v1 && __cxa_mmix_context_v1 != provider))
+    return ENOTSUP;
+  registered_provider = provider;
+  return 0;
+}
+static void **exception_slot() {
+  return exception_provider()
+             ? reinterpret_cast<void **>(exception_provider()(3, nullptr))
+             : nullptr;
+}
+static bool caught(Stack *s) {
+  return s->exception_state && exception_provider() &&
+         (exception_provider()(4, s->exception_state) & 1);
+}
+static bool exception_idle() {
+  if (!exception_provider())
+    return !__cxa_get_globals_fast;
+  return exception_provider()(0, nullptr) > 0 &&
+         exception_provider()(0, nullptr) <= 64 &&
+         exception_provider()(1, nullptr) == 8 &&
+         !(exception_provider()(4, nullptr) & 2);
+}
 static bool idle() {
   auto *c = mmix::current_control;
   if (!c || c->vfork_state || !c->unwind_root.active ||
@@ -170,11 +203,8 @@ static bool idle() {
   if (c->loader_scopes.load() || c->loader_callbacks.load())
     return false;
 #endif
-  if (__cxa_get_globals_fast) {
-    auto *g = __cxa_get_globals_fast();
-    if (g && (g->caught || g->uncaught))
-      return false;
-  }
+  if (!exception_idle())
+    return false;
   mmix_rstack_query q{};
   return !syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&q)) &&
          q.chain_id == c->unwind_root.chain;
@@ -201,6 +231,8 @@ static int initialize() {
   }
   if (!runtime.active->cleanup)
     runtime.active->cleanup = &mmix::current_cleanup_context();
+  if (auto **slot = exception_slot())
+    runtime.active->exception_state = *slot;
   mmix::jump_context = runtime.active;
   runtime.active->root = mmix::current_control->unwind_root;
   if (runtime.generation < runtime.active->root.generation)
@@ -237,6 +269,11 @@ static int target(const ucontext_t *u, uint64_t previous, Target &out) {
 }
 static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
                                  const ucontext_t *u = nullptr) {
+  void **slot = exception_slot();
+  if (slot && !s->exception_state) {
+    exception_provider()(2, s->exception_storage);
+    s->exception_state = s->exception_storage;
+  }
   runtime.gate_root = root;
   runtime.gate = {&mmix::current_control->unwind_root,
                   &runtime.gate_root,
@@ -254,7 +291,8 @@ static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
                   root.chain,
                   &mmix::jump_context,
                   mmix::cleanup_context_slot(),
-                  s == &runtime.coordinator ? &coordinator_cleanup : s->cleanup};
+                  s == &runtime.coordinator ? &coordinator_cleanup : s->cleanup,
+                  slot, s->exception_state};
   return {reinterpret_cast<uintptr_t>(__llvm_libc_mmix_context_gateway),
           reinterpret_cast<uintptr_t>(&runtime.gate)};
 }
@@ -291,7 +329,7 @@ static void prepare_ownership(Stack *source, Stack *destination) {
   u = {destination, destination->previous_owner, destination->next_owner,
        destination->owned, false};
   unlink_owner(destination);
-  if (source->cleanup && source->cleanup->head.__record) {
+  if ((source->cleanup && source->cleanup->head.__record) || caught(source)) {
     if (source->owned)
       __builtin_trap();
     source->next_owner = runtime.owners;
@@ -438,6 +476,15 @@ static int transfer(Target &to, uint64_t previous) {
   runtime.origin->root = mmix::current_control->unwind_root;
   runtime.target = to;
   runtime.error = 0;
+  bool new_foreign = false;
+  if (runtime.origin->exception_state) {
+    intptr_t retained = exception_provider()(5, runtime.origin->exception_state);
+    if (retained < 0) {
+      mask(previous);
+      return failure(static_cast<int>(-retained));
+    }
+    new_foreign = retained != 0;
+  }
   prepare_ownership(runtime.origin, to.record.stack);
   for (;;) {
     auto gate = gateway(&runtime.coordinator, UnwindRoot{});
@@ -459,11 +506,15 @@ static int transfer(Target &to, uint64_t previous) {
       result = call(MMIX_RSTACK_CTX_TRANSFER, reinterpret_cast<uintptr_t>(&q));
     }
     if (result < 0) {
+      if (new_foreign)
+        exception_provider()(6, runtime.origin->exception_state);
       rollback_ownership();
       mask(previous);
       return failure(static_cast<int>(-result));
     }
     if (runtime.error) {
+      if (new_foreign)
+        exception_provider()(6, runtime.origin->exception_state);
       rollback_ownership();
       error = runtime.error;
       runtime.error = 0;
@@ -511,6 +562,29 @@ extern "C" bool __llvm_libc_mmix_context_drain(void *result,
   transfer(to, ~uint64_t(0));
   __builtin_trap();
 }
+extern "C" int __llvm_libc_mmix_context_fork_prepare() {
+  if (fork_provider) return EAGAIN;
+  auto provider = exception_provider();
+  if (!provider) return 0;
+  int error = static_cast<int>(provider(7, nullptr));
+  if (!error) fork_provider = provider;
+  return error;
+}
+extern "C" void __llvm_libc_mmix_context_fork_finish() {
+  auto provider = fork_provider;
+  fork_provider = nullptr;
+  if (provider) provider(8, nullptr);
+}
+
+extern "C" int __llvm_libc_mmix_context_fork_admit() {
+  if (runtime.pid != syscall_impl(__NR_getpid))
+    return 0;
+  for (auto *s = runtime.owners; s; s = s->next_owner)
+    if (caught(s))
+      return ENOTSUP;
+  return 0;
+}
+
 // Fork copies pending callbacks but does not preserve inactive context handles.
 // Drop their copied leases after the child loader is ready, without callbacks.
 extern "C" void __llvm_libc_mmix_context_fork_child() {

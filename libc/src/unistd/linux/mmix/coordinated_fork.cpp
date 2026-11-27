@@ -12,7 +12,14 @@
 #include "src/__support/threads/linux/mmix/fork_runtime.h"
 #include "src/unistd/fork.h"
 namespace LIBC_NAMESPACE_DECL {
+extern "C" int __llvm_libc_mmix_context_fork_admit() __attribute__((weak));
 LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
+  if (__llvm_libc_mmix_context_fork_admit) {
+    if (int error = __llvm_libc_mmix_context_fork_admit()) {
+      libc_errno = error;
+      return -1;
+    }
+  }
   int saved_errno = libc_errno;
   mmix::ForkOperation operation(/*minimal=*/false, /*allow_vfork=*/true);
   if (operation.error()) {
@@ -32,6 +39,8 @@ LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
   }
   if (!error)
     error = operation.freeze_registry();
+  if (!error && __llvm_libc_mmix_context_fork_admit)
+    error = __llvm_libc_mmix_context_fork_admit();
   long result = error ? -error : operation.create_child();
   operation.restore_runtime(result == 0);
   mmix::finish_fork_callbacks(count, result == 0, callbacks_locked);

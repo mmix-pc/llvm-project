@@ -227,7 +227,19 @@ void ForkOperation::select_continuation() {
 #endif
 }
 
+extern "C" int __llvm_libc_mmix_context_fork_admit() __attribute__((weak));
+extern "C" int __llvm_libc_mmix_context_fork_prepare() __attribute__((weak));
+extern "C" void __llvm_libc_mmix_context_fork_finish() __attribute__((weak));
 int ForkOperation::prepare_runtime() {
+  // _Fork keeps its exec/_exit fallback when inactive catch owners prevent a
+  // recoverable snapshot. Exec-only spawn/system paths do not resume fibers.
+  if (minimal && __llvm_libc_mmix_context_fork_admit &&
+      __llvm_libc_mmix_context_fork_admit())
+    return EAGAIN;
+  if (__llvm_libc_mmix_context_fork_prepare) {
+    if (int error = __llvm_libc_mmix_context_fork_prepare()) return error;
+    context_provider_locked = true;
+  }
   select_continuation();
   const bool active = continuation == ForkContinuation::ActiveStackCleanup;
 #ifdef LIBC_MMIX_UNWIND_ROOTS
@@ -710,6 +722,10 @@ void ForkOperation::restore_runtime(bool child) {
     if (child && process_cleanup && close_notification_admission)
       close_notification_admission();
     notifications = false;
+  }
+  if (context_provider_locked) {
+    __llvm_libc_mmix_context_fork_finish();
+    context_provider_locked = false;
   }
 }
 
