@@ -65,13 +65,14 @@ for opt in ("0", "2"):
                "-D_LIBUNWIND_MMIX_CURSOR_LIFETIME"]
     for name in ("UnwindLevel1.c", "UnwindLevel1-gcc-ext.c", "libunwind.cpp",
                  "UnwindRegistersSave.S", "UnwindRegistersRestore.S",
-                 "mmix/CursorLifetime.cpp"):
+                 "mmix/CursorLifetime.cpp", "mmix/Propagation.cpp"):
         obj = root / (name.replace("/", "-") + "-managed-O" + opt + ".o")
         language = (["-x", "c", "-std=c11"] if name.endswith(".c") else
                     ["-x", "c++", "-std=c++17", "-fno-exceptions", "-fno-rtti"]
                     if name.endswith(".cpp") else [])
         subprocess.run([*host, *language, "-O" + opt, "-UNDEBUG", *defines,
-                        "-pthread", "-I", str(source / "include"), "-c",
+                        "-pthread", "-I", str(source / "include"),
+                        "-I", str(source / "src"), "-c",
                         str(source / "src" / name), "-o", str(obj)], check=True)
         managed.append(str(obj))
     exe = root / ("managed-admission-O" + opt)

@@ -13,6 +13,15 @@
 #if defined(_LIBUNWIND_MMIX_STARTUP_IMAGES) ||                                  \
     defined(_LIBUNWIND_MMIX_CURSOR_LIFETIME)
 #include "mmix/CursorLifetime.h"
+#include "mmix/Propagation.h"
+#define _LIBUNWIND_PROPAGATION_DELETE_BEGIN() \
+  __libunwind_mmix_propagation_callback_begin()
+#define _LIBUNWIND_PROPAGATION_DELETE_END() \
+  __libunwind_mmix_propagation_callback_end()
+#define _LIBUNWIND_PROPAGATION_ENTER(e) __libunwind_mmix_propagation_enter(e)
+#define _LIBUNWIND_PROPAGATION_LANDING(e) __libunwind_mmix_propagation_landing(e)
+#define _LIBUNWIND_PROPAGATION_RESUME(e) __libunwind_mmix_propagation_resume(e)
+#define _LIBUNWIND_PROPAGATION_ABORT(e) __libunwind_mmix_propagation_abort(e)
 #define _LIBUNWIND_CURSOR_SCOPE(cursor)                                        \
   struct MMIXCursorLifetime cursor##_lifetime                                  \
       __attribute__((cleanup(__libunwind_mmix_cursor_end))) = {0, 0, 0, 0, 0};    \
@@ -38,6 +47,12 @@
 #define _LIBUNWIND_FORCED_ABORT(exception, stop, argument)                       \
   __libunwind_mmix_forced_abort(exception, (uintptr_t)(stop), argument)
 #else
+#define _LIBUNWIND_PROPAGATION_DELETE_BEGIN() ((void)0)
+#define _LIBUNWIND_PROPAGATION_DELETE_END() ((void)0)
+#define _LIBUNWIND_PROPAGATION_ENTER(e) ((void)0)
+#define _LIBUNWIND_PROPAGATION_LANDING(e) ((void)0)
+#define _LIBUNWIND_PROPAGATION_RESUME(e) ((void)0)
+#define _LIBUNWIND_PROPAGATION_ABORT(e) ((void)0)
 #define _LIBUNWIND_CURSOR_SCOPE(cursor)
 #define _LIBUNWIND_CURSOR_SCOPE_WITH_STOP(cursor, stop)
 #define _LIBUNWIND_CURSOR_FINISH(cursor) ((void)0)

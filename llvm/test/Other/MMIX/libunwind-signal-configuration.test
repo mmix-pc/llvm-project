@@ -121,9 +121,9 @@ def configure(profile, enabled=None, legacy=(), lifetime=False, metadata=False,
         selected = kind == profile
         expected = ["dummy.cpp"]
         if kind == "shared" and selected:
-            expected += ["StartupImages.cpp", "CursorLifetime.cpp"]
+            expected += ["StartupImages.cpp", "CursorLifetime.cpp", "Propagation.cpp"]
         elif selected and lifetime:
-            expected += ["CursorLifetime.cpp"]
+            expected += ["CursorLifetime.cpp", "Propagation.cpp"]
         if selected and metadata:
             expected += ["ForcedContext.cpp", "UnwindMetadataPolicy.cpp"]
         actual = values(kind + "-SOURCES")

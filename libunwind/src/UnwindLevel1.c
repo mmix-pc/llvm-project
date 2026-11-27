@@ -334,6 +334,7 @@ unwind_phase2(unw_context_t *uc, unw_cursor_t *cursor,
                                      (void *)exception_object, pc, sp);
         }
 
+        _LIBUNWIND_PROPAGATION_LANDING(exception_object);
         __unw_phase2_resume(cursor, framesWalked);
         // __unw_phase2_resume() only returns if there was an error.
         return _URC_FATAL_PHASE2_ERROR;
@@ -545,13 +546,19 @@ _Unwind_RaiseException(_Unwind_Exception *exception_object) {
   exception_object->private_1 = 0;
   exception_object->private_2 = 0;
 
+  _LIBUNWIND_PROPAGATION_ENTER(exception_object);
+
   // phase 1: the search phase
   _Unwind_Reason_Code phase1 = unwind_phase1(&uc, &cursor, exception_object);
-  if (phase1 != _URC_NO_REASON)
+  if (phase1 != _URC_NO_REASON) {
+    _LIBUNWIND_PROPAGATION_ABORT(exception_object);
     return phase1;
+  }
 
   // phase 2: the clean up phase
-  return unwind_phase2(&uc, &cursor, exception_object);
+  _Unwind_Reason_Code result = unwind_phase2(&uc, &cursor, exception_object);
+  _LIBUNWIND_PROPAGATION_ABORT(exception_object);
+  return result;
 }
 
 
@@ -569,6 +576,7 @@ _Unwind_RaiseException(_Unwind_Exception *exception_object) {
 /// in turn calls _Unwind_Resume_or_Rethrow().
 _LIBUNWIND_EXPORT void
 _Unwind_Resume(_Unwind_Exception *exception_object) {
+  _LIBUNWIND_PROPAGATION_RESUME(exception_object);
   _LIBUNWIND_TRACE_API("_Unwind_Resume(ex_obj=%p)", (void *)exception_object);
   if (!_LIBUNWIND_FORCED_RESUME(exception_object, exception_object->private_1,
                               (void *)exception_object->private_2))
@@ -658,9 +666,12 @@ _LIBUNWIND_EXPORT void
 _Unwind_DeleteException(_Unwind_Exception *exception_object) {
   _LIBUNWIND_TRACE_API("_Unwind_DeleteException(ex_obj=%p)",
                        (void *)exception_object);
-  if (exception_object->exception_cleanup != NULL)
+  if (exception_object->exception_cleanup != NULL) {
+    _LIBUNWIND_PROPAGATION_DELETE_BEGIN();
     (*exception_object->exception_cleanup)(_URC_FOREIGN_EXCEPTION_CAUGHT,
                                            exception_object);
+    _LIBUNWIND_PROPAGATION_DELETE_END();
+  }
 }
 
 /// Called by personality handler during phase 2 to get register values.

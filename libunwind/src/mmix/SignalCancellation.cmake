@@ -67,7 +67,8 @@ function(mmix_configure_signal_cancellation)
   endif()
   # Static metadata needs ownership bookkeeping, but no loader image leases.
   target_sources(unwind_static_objects PRIVATE
-    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CursorLifetime.cpp")
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/CursorLifetime.cpp"
+    "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/Propagation.cpp")
   target_compile_definitions(unwind_static_objects PRIVATE
     _LIBUNWIND_MMIX_CURSOR_LIFETIME _LIBUNWIND_REMEMBER_REPLAY)
   if(LIBUNWIND_MMIX_SIGNAL_CANCELLATION OR
