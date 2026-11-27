@@ -11,6 +11,7 @@
 
 namespace __cxxabiv1 {
 namespace mmix {
+_LIBCXXABI_HIDDEN bool forced_catch_idle();
 _LIBCXXABI_HIDDEN bool begin_forced_catch(_Unwind_Exception*, __cxa_eh_globals*, void*&);
 _LIBCXXABI_HIDDEN bool end_forced_catch(__cxa_eh_globals*);
 _LIBCXXABI_HIDDEN void rethrow_forced_catch(__cxa_eh_globals*);

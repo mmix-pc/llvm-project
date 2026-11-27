@@ -30,6 +30,8 @@ void restore(__cxa_eh_globals* globals) {
 }
 } // namespace
 
+bool forced_catch_idle() { return state.phase == Phase::Empty; }
+
 bool begin_forced_catch(_Unwind_Exception* exception, __cxa_eh_globals* globals,
                         void*& result) {
   if (__getExceptionClass(exception) != UINT64_C(0x4c4c564d50544852)) {
