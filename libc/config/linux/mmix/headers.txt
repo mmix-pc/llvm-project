@@ -55,7 +55,7 @@ if(LIBC_MMIX_ENABLE_UNIX_HEADERS)
     libc.include.sys_sendfile libc.include.sys_queue libc.include.sys_syslog libc.include.sys_ioctl
     libc.include.sys_socket libc.include.sys_un libc.include.sys_sysmacros libc.include.termios
     libc.include.sys_param libc.include.pwd libc.include.grp libc.include.syslog
-    libc.include.regex libc.include.sys_statfs libc.include.sys_mount
+    libc.include.regex libc.include.sys_statfs libc.include.sys_mount libc.include.sys_quota
     libc.include.sys_utsname libc.include.fnmatch libc.include.alloca
     libc.include.netinet_ip6 libc.include.netinet_icmp6
     libc.include.netinet_ip libc.include.netinet_ip_icmp
@@ -158,7 +158,7 @@ if(LIBC_MMIX_BUILD_MESSAGE_QUEUES)
   list(APPEND TARGET_PUBLIC_HEADERS libc.include.mqueue)
 endif()
 if(LIBC_MMIX_BUILD_FILESYSTEM)
-  list(APPEND TARGET_PUBLIC_HEADERS libc.include.sys_stat libc.include.dirent
+  list(APPEND TARGET_PUBLIC_HEADERS libc.include.sys_quota libc.include.sys_stat libc.include.dirent
     libc.include.stdio libc.include.pwd libc.include.sys_vfs libc.include.sys_statfs
     libc.include.sys_statvfs)
 endif()
