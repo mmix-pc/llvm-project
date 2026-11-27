@@ -32,10 +32,10 @@ foreach(kind defined undefined)
     if(USER_CONTEXT)
       # The full C++ provider supplies catch-state admission. A C-only
       # bootstrap may omit it, so this import must remain weak.
-      list(APPEND allowed __cxa_get_globals_fast __cxa_mmix_context_v1)
+      list(APPEND allowed __cxa_get_globals_fast __cxa_mmix_context_v1 __libunwind_mmix_propagation_v1)
       execute_process(COMMAND "${NM}" -D --undefined-only --format=posix "${IMAGE}"
         RESULT_VARIABLE result OUTPUT_VARIABLE imports)
-      foreach(symbol __cxa_get_globals_fast __cxa_mmix_context_v1)
+      foreach(symbol __cxa_get_globals_fast __cxa_mmix_context_v1 __libunwind_mmix_propagation_v1)
         if(symbol IN_LIST actual AND
            (NOT result EQUAL 0 OR NOT imports MATCHES "${symbol} w "))
           message(FATAL_ERROR "User context provider admission must use weak imports")

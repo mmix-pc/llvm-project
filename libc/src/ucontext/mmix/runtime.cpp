@@ -5,13 +5,13 @@
 #include "hdr/signal_macros.h"
 #include "hdr/sys_mman_macros.h"
 #include "hdr/types/jmp_buf.h"
-#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/CPP/new.h"
-#include "src/__support/threads/linux/mmix/cleanup_context.h"
+#include "src/__support/FPUtil/FEnvImpl.h"
 #include "src/__support/OSUtil/linux/syscall.h"
 #include "src/__support/libc_errno.h"
 #include "src/__support/macros/attributes.h"
 #include "src/__support/threads/linux/mmix/cancellation_point.h"
+#include "src/__support/threads/linux/mmix/cleanup_context.h"
 #include "src/__support/threads/linux/mmix/lifecycle.h"
 #include "src/__support/threads/linux/mmix/unwind_root.h"
 #include "src/pthread/pthread_exit.h"
@@ -40,6 +40,10 @@ struct Stack {
   mmix::CleanupContext *cleanup = nullptr;
   alignas(8) unsigned char exception_storage[64]{};
   void *exception_state = nullptr;
+  alignas(8) unsigned char propagation_storage[64]{};
+  void *propagation_state = nullptr;
+  alignas(8) unsigned char return_site[MMIX_CONTEXT_CAPTURE_SPACE]{};
+  bool returning_suspension = false;
   Stack *previous_owner = nullptr, *next_owner = nullptr;
   bool owned = false;
 };
@@ -84,6 +88,8 @@ struct Gate {
   mmix::CleanupContext *cleanup;
   void **exception_slot;
   void *exception_state;
+  void **propagation_slot;
+  void *propagation_state;
 };
 // One guarded peer domain is reused for all disconnected application stacks.
 // Its coordinator has independent storage: it never resumes an abandoned
@@ -117,7 +123,8 @@ struct Runtime {
   alignas(512) unsigned char capture_buffer[MMIX_CONTEXT_CAPTURE_SPACE]{};
 };
 static LIBC_CONSTINIT LIBC_THREAD_LOCAL Runtime runtime;
-static LIBC_CONSTINIT LIBC_THREAD_LOCAL mmix::CleanupContext coordinator_cleanup;
+static LIBC_CONSTINIT LIBC_THREAD_LOCAL
+    mmix::CleanupContext coordinator_cleanup;
 extern "C" {
 void __llvm_libc_mmix_context_gateway();
 [[noreturn]] void __llvm_libc_mmix_jump_landing();
@@ -126,7 +133,7 @@ void __llvm_libc_mmix_context_invoke(void (*)(), const unsigned long *, size_t);
 }
 static_assert(sizeof(Record) <= sizeof(mcontext_t));
 static_assert(offsetof(ucontext_t, uc_mcontext) == 168);
-static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 120);
+static_assert(sizeof(UnwindRoot) == 56 && sizeof(Gate) == 136);
 static_assert(MMIX_RSTACK_CONTEXT_VERSION == 1);
 static Record &record(ucontext_t *u) {
   return *reinterpret_cast<Record *>(&u->uc_mcontext);
@@ -159,6 +166,31 @@ extern "C" void *__cxa_get_globals_fast()
     __attribute__((weak, visibility("default")));
 extern "C" intptr_t __cxa_mmix_context_v1(unsigned, void *)
     __attribute__((weak, visibility("default")));
+extern "C" intptr_t __libunwind_mmix_propagation_v1(unsigned, void *)
+    __attribute__((weak, visibility("default")));
+static void **propagation_slot() {
+  return __libunwind_mmix_propagation_v1
+             ? reinterpret_cast<void **>(
+                   __libunwind_mmix_propagation_v1(3, nullptr))
+             : nullptr;
+}
+static bool propagating(Stack *s) {
+  return s && s->propagation_state && __libunwind_mmix_propagation_v1 &&
+         (__libunwind_mmix_propagation_v1(4, s->propagation_state) & 1);
+}
+static bool propagation_idle() {
+  return !__libunwind_mmix_propagation_v1 ||
+         (__libunwind_mmix_propagation_v1(0, nullptr) > 0 &&
+          __libunwind_mmix_propagation_v1(0, nullptr) <= 64 &&
+          __libunwind_mmix_propagation_v1(1, nullptr) == 8 &&
+          !(__libunwind_mmix_propagation_v1(4, nullptr) & 6));
+}
+static int admission_error() {
+  return __libunwind_mmix_propagation_v1 &&
+                 (__libunwind_mmix_propagation_v1(4, nullptr) & 4)
+             ? ENOMEM
+             : EBUSY;
+}
 using ExceptionProvider = intptr_t (*)(unsigned, void *);
 static LIBC_CONSTINIT LIBC_THREAD_LOCAL ExceptionProvider registered_provider;
 static LIBC_CONSTINIT LIBC_THREAD_LOCAL ExceptionProvider fork_provider;
@@ -182,6 +214,10 @@ static bool caught(Stack *s) {
   return s->exception_state && exception_provider() &&
          (exception_provider()(4, s->exception_state) & 1);
 }
+static bool retained_frames(Stack *s) {
+  return s->exception_state && exception_provider() &&
+         (exception_provider()(4, s->exception_state) & 4);
+}
 static bool exception_idle() {
   if (!exception_provider())
     return !__cxa_get_globals_fast;
@@ -203,7 +239,7 @@ static bool idle() {
   if (c->loader_scopes.load() || c->loader_callbacks.load())
     return false;
 #endif
-  if (!exception_idle())
+  if (!exception_idle() || !propagation_idle())
     return false;
   mmix_rstack_query q{};
   return !syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&q)) &&
@@ -233,6 +269,8 @@ static int initialize() {
     runtime.active->cleanup = &mmix::current_cleanup_context();
   if (auto **slot = exception_slot())
     runtime.active->exception_state = *slot;
+  if (auto **slot = propagation_slot())
+    runtime.active->propagation_state = *slot;
   mmix::jump_context = runtime.active;
   runtime.active->root = mmix::current_control->unwind_root;
   if (runtime.generation < runtime.active->root.generation)
@@ -256,9 +294,8 @@ static int target(const ucontext_t *u, uint64_t previous, Target &out) {
   if (r.kind == Captured && (!r.root.active || r.root.owner != r.owner))
     return EINVAL;
   if (r.kind == Captured &&
-      (!r.stack->cleanup ||
-       !mmix::cleanup_context_at_checkpoint(*r.stack->cleanup,
-                                            r.cleanup_checkpoint)))
+      (!r.stack->cleanup || !mmix::cleanup_context_at_checkpoint(
+                                *r.stack->cleanup, r.cleanup_checkpoint)))
     return EBUSY;
   out.record = r;
   out.object = u;
@@ -273,6 +310,11 @@ static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
   if (slot && !s->exception_state) {
     exception_provider()(2, s->exception_storage);
     s->exception_state = s->exception_storage;
+  }
+  void **propagation = propagation_slot();
+  if (propagation && !s->propagation_state) {
+    __libunwind_mmix_propagation_v1(2, s->propagation_storage);
+    s->propagation_state = s->propagation_storage;
   }
   runtime.gate_root = root;
   runtime.gate = {&mmix::current_control->unwind_root,
@@ -292,7 +334,10 @@ static mmix_context_gate gateway(Stack *s, const UnwindRoot &root,
                   &mmix::jump_context,
                   mmix::cleanup_context_slot(),
                   s == &runtime.coordinator ? &coordinator_cleanup : s->cleanup,
-                  slot, s->exception_state};
+                  slot,
+                  s->exception_state,
+                  propagation,
+                  s->propagation_state};
   return {reinterpret_cast<uintptr_t>(__llvm_libc_mmix_context_gateway),
           reinterpret_cast<uintptr_t>(&runtime.gate)};
 }
@@ -329,7 +374,8 @@ static void prepare_ownership(Stack *source, Stack *destination) {
   u = {destination, destination->previous_owner, destination->next_owner,
        destination->owned, false};
   unlink_owner(destination);
-  if ((source->cleanup && source->cleanup->head.__record) || caught(source)) {
+  if ((source->cleanup && source->cleanup->head.__record) || caught(source) ||
+      propagating(source) || retained_frames(source)) {
     if (source->owned)
       __builtin_trap();
     source->next_owner = runtime.owners;
@@ -461,6 +507,18 @@ static int coordinator() {
                      reinterpret_cast<uintptr_t>(&runtime.peer_handle));
   return static_cast<int>(-result);
 }
+[[noreturn]] static void propagation_takeover(void *exception) {
+  if (!runtime.active || !propagating(runtime.active) ||
+      !exception_provider() || !mmix::current_control->cancellation.terminal())
+    __llvm_libc_mmix_jump_fail();
+  // Takeover ends this propagation before deletion callbacks can recycle its
+  // storage and start a different exception at the same address.
+  __libunwind_mmix_propagation_v1(7, exception);
+  exception_provider()(9, exception);
+  runtime.active->returning_suspension = false;
+  mmix::unwind_context_after_claim(runtime.exit_result, runtime.exit_kind,
+                                   runtime.exit_integer, runtime.exit_mask);
+}
 static int transfer(Target &to, uint64_t previous) {
   if (to.record.kind == Captured && to.record.stack == runtime.active) {
     int error = resume(to);
@@ -478,7 +536,8 @@ static int transfer(Target &to, uint64_t previous) {
   runtime.error = 0;
   bool new_foreign = false;
   if (runtime.origin->exception_state) {
-    intptr_t retained = exception_provider()(5, runtime.origin->exception_state);
+    intptr_t retained =
+        exception_provider()(5, runtime.origin->exception_state);
     if (retained < 0) {
       mask(previous);
       return failure(static_cast<int>(-retained));
@@ -521,9 +580,27 @@ static int transfer(Target &to, uint64_t previous) {
       mask(previous);
       return failure(error);
     }
-    if (runtime.target.record.kind == Terminal)
+    if (runtime.target.record.kind == Terminal) {
+      if (propagating(runtime.active)) {
+        exception_provider()(11, nullptr);
+        if (!runtime.active->returning_suspension ||
+            __libunwind_mmix_propagation_v1(
+                6, reinterpret_cast<void *>(propagation_takeover)))
+          __llvm_libc_mmix_jump_fail();
+        Target continuation = runtime.target;
+        continuation.record.kind = Captured;
+        __builtin_memcpy(continuation.record.opaque,
+                         runtime.active->return_site,
+                         MMIX_CONTEXT_CAPTURE_SPACE);
+        reinterpret_cast<mmix_context_image_header *>(
+            continuation.record.opaque)
+            ->mask = runtime.exit_mask;
+        resume(continuation);
+        __llvm_libc_mmix_jump_fail();
+      }
       mmix::unwind_context_after_claim(runtime.exit_result, runtime.exit_kind,
                                        runtime.exit_integer, runtime.exit_mask);
+    }
     if (runtime.target.record.kind == Jump) {
       // Unlike setcontext, longjmp retains the invocation floating environment.
       fputil::FEnv::write(runtime.jump_arithmetic);
@@ -542,8 +619,10 @@ static int transfer(Target &to, uint64_t previous) {
 // Called only after a root and its managed cursor have been consumed. A
 // successful route never returns and never resumes the application's saved PC.
 extern "C" bool __llvm_libc_mmix_context_drain(void *result,
-                                                mmix::ThreadResultKind kind,
-                                                int integer_result) {
+                                               mmix::ThreadResultKind kind,
+                                               int integer_result) {
+  if (exception_provider())
+    exception_provider()(12, nullptr);
   if (!runtime.owners)
     return false;
   runtime.exit_mask = block();
@@ -563,24 +642,28 @@ extern "C" bool __llvm_libc_mmix_context_drain(void *result,
   __builtin_trap();
 }
 extern "C" int __llvm_libc_mmix_context_fork_prepare() {
-  if (fork_provider) return EAGAIN;
+  if (fork_provider)
+    return EAGAIN;
   auto provider = exception_provider();
-  if (!provider) return 0;
+  if (!provider)
+    return 0;
   int error = static_cast<int>(provider(7, nullptr));
-  if (!error) fork_provider = provider;
+  if (!error)
+    fork_provider = provider;
   return error;
 }
 extern "C" void __llvm_libc_mmix_context_fork_finish() {
   auto provider = fork_provider;
   fork_provider = nullptr;
-  if (provider) provider(8, nullptr);
+  if (provider)
+    provider(8, nullptr);
 }
 
 extern "C" int __llvm_libc_mmix_context_fork_admit() {
   if (runtime.pid != syscall_impl(__NR_getpid))
     return 0;
   for (auto *s = runtime.owners; s; s = s->next_owner)
-    if (caught(s))
+    if (caught(s) || propagating(s))
       return ENOTSUP;
   return 0;
 }
@@ -592,6 +675,8 @@ extern "C" void __llvm_libc_mmix_context_fork_child() {
     auto *s = runtime.owners;
     unlink_owner(s);
     mmix::discard_fork_cleanup_context(*s->cleanup);
+    if (s->exception_state && exception_provider())
+      exception_provider()(16, s->exception_state);
     s->root.active = false;
   }
 }
@@ -621,8 +706,8 @@ extern "C" void __llvm_libc_mmix_context_jump(const __jmp_buf *env, int value,
     destination = &runtime.home;
   if (!destination)
     return;
-  if ((env->save_mask & 4) || !idle() || destination == runtime.active ||
-      !destination->root.active ||
+  if ((env->save_mask & 4) || !idle() || propagating(runtime.active) ||
+      destination == runtime.active || !destination->root.active ||
       destination->root.owner != mmix::current_control ||
       destination->root.chain != env->chain_id ||
       (destination != &runtime.home &&
@@ -648,7 +733,7 @@ int activate(const ucontext_t *u) {
   uint64_t previous = block();
   if (!idle()) {
     mask(previous);
-    return failure(EBUSY);
+    return failure(admission_error());
   }
   int error = initialize();
   Target to;
@@ -658,6 +743,10 @@ int activate(const ucontext_t *u) {
     mask(previous);
     return failure(error);
   }
+  if (to.record.stack != runtime.active && propagating(runtime.active)) {
+    mask(previous);
+    return failure(EBUSY);
+  }
   return transfer(to, previous);
 }
 static intptr_t capture(ucontext_t *u, const ucontext_t *to) {
@@ -666,7 +755,7 @@ static intptr_t capture(ucontext_t *u, const ucontext_t *to) {
   uint64_t previous = block();
   if (!idle()) {
     mask(previous);
-    return failure(EBUSY);
+    return failure(admission_error());
   }
   int error = initialize();
   Target checked;
@@ -720,6 +809,10 @@ extern "C" int __llvm_libc_mmix_context_finish(long status) {
       mask(previous);
       return failure(error);
     }
+    __builtin_memcpy(runtime.active->return_site,
+                     record(const_cast<ucontext_t *>(runtime.capture)).opaque,
+                     MMIX_CONTEXT_CAPTURE_SPACE);
+    runtime.active->returning_suspension = true;
     return transfer(to, previous);
   }
   mask(previous);
@@ -795,6 +888,8 @@ static void invoke(void *argument) {
   fputil::FEnv::write(s->arithmetic);
   mask(s->mask);
   __llvm_libc_mmix_context_invoke(s->function, s->arguments, s->argc);
+  if (exception_provider())
+    exception_provider()(12, nullptr);
   if (s->link) {
     activate(s->link);
     LIBC_NAMESPACE::abort();
