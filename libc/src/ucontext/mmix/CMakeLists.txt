@@ -5,7 +5,7 @@ endif()
 add_object_library(
   runtime
   SRCS runtime.cpp bridge.S
-  HDRS runtime.h
+  HDRS runtime.h entrypoints.h
   DEPENDS
     libc.include.llvm-libc-types.ucontext_t
     libc.hdr.types.jmp_buf

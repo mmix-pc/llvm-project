@@ -7,6 +7,21 @@ from pathlib import Path
 
 
 class TestHeaderGenIntegration(unittest.TestCase):
+    def test_context_terminal_unwind_declarations(self):
+        libc = self.source_dir.parents[2]
+        for target, source in (
+            ("generic", libc / "include/ucontext.yaml"),
+            ("mmix", libc / "config/linux/mmix/UContextHeader.yaml"),
+        ):
+            output = self.output_dir / (target + "-ucontext.h")
+            self.run_script(source, output)
+            declarations = [line for line in output.read_text().splitlines()
+                            if line.startswith(("int ", "void "))]
+            self.assertEqual(len(declarations), 4)
+            for line in declarations:
+                may_unwind = target == "mmix" and not line.startswith("void makecontext")
+                self.assertEqual("__NOEXCEPT" not in line, may_unwind)
+
     def test_io_uring_syscall_aliases(self):
         output = self.output_dir / "uring-syscall.h"
         self.run_script(self.source_dir.parents[2] / "include/sys/syscall.yaml",

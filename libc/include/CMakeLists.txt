@@ -744,9 +744,13 @@ add_header_macro(
 
 if(LIBC_TARGET_ARCHITECTURE STREQUAL "x86_64" OR
    (LIBC_TARGET_ARCHITECTURE STREQUAL "mmix" AND LIBC_TARGET_OS STREQUAL "linux"))
+  set(ucontext_declarations ../libc/include/ucontext.yaml)
+  if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+    set(ucontext_declarations ../libc/config/linux/mmix/UContextHeader.yaml)
+  endif()
   add_header_macro(
     ucontext
-    ../libc/include/ucontext.yaml
+    ${ucontext_declarations}
     ucontext.h
     DEPENDS
       .llvm_libc_common_h

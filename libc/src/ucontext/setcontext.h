@@ -12,10 +12,12 @@
 #include "include/llvm-libc-types/ucontext_t.h"
 #include "src/__support/macros/config.h"
 
+#if defined(__mmix__) && defined(__linux__)
+#include "src/ucontext/mmix/entrypoints.h"
+#else
 namespace LIBC_NAMESPACE_DECL {
-
 int setcontext(const ucontext_t *ucp) noexcept;
-
 } // namespace LIBC_NAMESPACE_DECL
+#endif
 
 #endif // LLVM_LIBC_SRC_UCONTEXT_SETCONTEXT_H

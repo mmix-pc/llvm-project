@@ -4,7 +4,7 @@
 #include "runtime.h"
 #include "src/__support/common.h"
 namespace LIBC_NAMESPACE_DECL {
-LLVM_LIBC_FUNCTION(int, setcontext, (const ucontext_t *u)) noexcept {
+LLVM_LIBC_FUNCTION(int, setcontext, (const ucontext_t *u)) {
   return mmix_context::activate(u);
 }
 } // namespace LIBC_NAMESPACE_DECL
