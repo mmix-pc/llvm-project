@@ -336,3 +336,16 @@ add_entrypoint_object(
     libc.src.__support.OSUtil.osutil
     libc.src.errno.errno
 )
+
+if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+  add_object_library(clone_entry SRCS mmix/clone_entry.S
+    DEPENDS libc.include.sys_syscall)
+  if(LIBC_MMIX_BUILD_CANCELLATION_WINDOWS)
+    set(clone_cancellation_dependency
+      libc.src.__support.threads.linux.mmix.cancellation_point)
+  endif()
+  add_entrypoint_object(clone SRCS mmix/clone.cpp HDRS ../clone.h
+    DEPENDS .clone_entry libc.hdr.errno_macros libc.hdr.sched_macros
+      libc.hdr.stdint_proxy libc.src.__support.common libc.src.errno.errno
+      ${clone_cancellation_dependency})
+endif()

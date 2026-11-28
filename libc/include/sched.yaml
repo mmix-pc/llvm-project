@@ -9,6 +9,7 @@ macros:
   - macro_name: SCHED_RR
     macro_header: sched-macros.h
 types:
+  - type_name: __clone_func_t
   - type_name: struct_timespec
   - type_name: time_t
   - type_name: struct_sched_param
@@ -196,3 +197,12 @@ functions:
     return_type: int
     arguments:
       - type: int
+  - name: clone
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: __clone_func_t
+      - type: void *
+      - type: int
+      - type: void *
+      - type: '...'

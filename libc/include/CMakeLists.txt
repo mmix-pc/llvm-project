@@ -711,6 +711,7 @@ add_header_macro(
     # Needed according to posix standard
     .llvm-libc-types.time_t
     .llvm-libc-types.struct_timespec
+    .llvm-libc-types.__clone_func_t
 )
 
 add_header_macro(

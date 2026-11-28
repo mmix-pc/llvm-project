@@ -166,3 +166,7 @@ add_entrypoint_object(
 add_entrypoint_object(setns ALIAS DEPENDS .${LIBC_TARGET_OS}.setns)
 
 add_entrypoint_object(unshare ALIAS DEPENDS .${LIBC_TARGET_OS}.unshare)
+
+if(TARGET libc.src.sched.${LIBC_TARGET_OS}.clone)
+  add_entrypoint_object(clone ALIAS DEPENDS .${LIBC_TARGET_OS}.clone)
+endif()

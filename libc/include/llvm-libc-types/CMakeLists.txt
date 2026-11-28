@@ -898,3 +898,5 @@ add_header(__nftw64_func_t HDR __nftw64_func_t.h DEPENDS .struct_stat64 .struct_
 add_header(__res_state_data HDR __res_state_data.h)
 add_header(struct___res_state HDR struct___res_state.h DEPENDS .struct_sockaddr_in .struct_sockaddr_storage .__res_state_data)
 add_header(res_state HDR res_state.h DEPENDS .struct___res_state)
+
+add_type_header(__clone_func_t HDR __clone_func_t.h)
