@@ -620,14 +620,21 @@ add_entrypoint_external(
   opterr
 )
 
+if(LIBC_TARGET_OS_IS_LINUX AND LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+  set(gettid_source linux/mmix/gettid.cpp)
+  set(gettid_dependencies
+    libc.hdr.types.pid_t
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil)
+else()
+  set(gettid_source gettid.cpp)
+  set(gettid_dependencies libc.src.__support.threads.identifier)
+endif()
 add_entrypoint_object(
   gettid
-  SRCS
-    gettid.cpp
-  HDRS
-    gettid.h
-  DEPENDS
-    libc.src.__support.threads.identifier
+  SRCS ${gettid_source}
+  HDRS gettid.h
+  DEPENDS ${gettid_dependencies}
 )
 
 add_entrypoint_object(

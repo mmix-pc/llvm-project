@@ -5,6 +5,7 @@ endif()
 
 set(MMIX_PROCESS_ENTRYPOINTS
   libc.src.sched.clone
+  libc.src.unistd.gettid
   libc.src.unistd.daemon
   libc.src.unistd.environ
   libc.src.errno.program_invocation_name
