@@ -2,6 +2,9 @@ header: sys/types.h
 standards:
   - posix
 types:
+  - type_name: blkcnt64_t
+  - type_name: fsblkcnt64_t
+  - type_name: fsfilcnt64_t
   - type_name: quad_t
   - type_name: u_quad_t
   - type_name: u_int64_t

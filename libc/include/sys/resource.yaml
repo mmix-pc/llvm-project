@@ -2,6 +2,8 @@ header: sys/resource.h
 standards:
   - posix
 macros:
+  - macro_name: RLIM64_INFINITY
+    macro_value: "((rlim64_t)-1)"
   - macro_name: RLIMIT_CPU
     macro_header: sys-resource-macros.h
   - macro_name: RUSAGE_SELF
@@ -19,6 +21,8 @@ macros:
   - macro_name: PRIO_USER
     macro_header: sys-resource-macros.h
 types:
+  - type_name: rlim64_t
+  - type_name: struct_rlimit64
   - type_name: pid_t
     standards:
       - gnu
@@ -73,3 +77,27 @@ functions:
       - type: int
       - type: const struct rlimit *
       - type: struct rlimit *
+
+  - name: getrlimit64
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: int
+    - type: struct rlimit64 *
+  - name: setrlimit64
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: int
+    - type: const struct rlimit64 *
+  - name: prlimit64
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: pid_t
+    - type: int
+    - type: const struct rlimit64 *
+    - type: struct rlimit64 *

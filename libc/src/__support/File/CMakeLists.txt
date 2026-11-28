@@ -120,3 +120,5 @@ add_header_library(account_stream HDRS account_stream.h
 add_header_library(account_output HDRS account_output.h
   DEPENDS .file libc.src.__support.char_vector libc.src.__support.integer_to_string
     libc.src.__support.libc_errno libc.hdr.errno_macros)
+
+add_header_library(large_file HDRS large_file.h DEPENDS libc.src.__support.macros.config)

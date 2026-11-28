@@ -33,6 +33,8 @@ macros:
   - macro_name: _IOFBF
     macro_header: stdio-macros.h
 types:
+  - type_name: off64_t
+  - type_name: fpos64_t
   - type_name: rsize_t
   - type_name: size_t
   - type_name: ssize_t
@@ -693,3 +695,59 @@ functions:
       - type: int
       - type: const char *
       - type: unsigned int
+
+  - name: fgetpos64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: FILE *__restrict
+    - type: fpos64_t *__restrict
+  - name: fopen64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: FILE *
+    arguments:
+    - type: const char *
+    - type: const char *
+  - name: freopen64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: FILE *
+    arguments:
+    - type: const char *__restrict
+    - type: const char *__restrict
+    - type: FILE *__restrict
+  - name: fseeko64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: FILE *
+    - type: off64_t
+    - type: int
+  - name: fsetpos64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: FILE *
+    - type: const fpos64_t *
+  - name: ftello64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: off64_t
+    arguments:
+    - type: FILE *
+  - name: tmpfile64
+    standards:
+    - gnu
+    return_type: FILE *
+    arguments:
+    - type: void

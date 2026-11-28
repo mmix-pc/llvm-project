@@ -5,6 +5,7 @@ macros:
   - macro_name: S_IFMT
     macro_header: sys-stat-macros.h
 types:
+  - type_name: struct_stat64
   - type_name: blkcnt_t
   - type_name: blksize_t
   - type_name: off_t
@@ -121,3 +122,34 @@ functions:
       - type: int
       - type: unsigned int
       - type: struct statx *__restrict
+
+  - name: stat64
+    return_type: int
+    arguments:
+    - type: const char *__restrict
+    - type: struct stat64 *__restrict
+    standards:
+    - gnu
+  - name: fstat64
+    return_type: int
+    arguments:
+    - type: int
+    - type: struct stat64 *
+    standards:
+    - gnu
+  - name: fstatat64
+    return_type: int
+    arguments:
+    - type: int
+    - type: const char *__restrict
+    - type: struct stat64 *__restrict
+    - type: int
+    standards:
+    - gnu
+  - name: lstat64
+    return_type: int
+    arguments:
+    - type: const char *__restrict
+    - type: struct stat64 *__restrict
+    standards:
+    - gnu

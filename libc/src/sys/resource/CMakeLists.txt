@@ -44,3 +44,9 @@ if(LIBC_TARGET_OS_IS_LINUX)
     DEPENDS .linux.prlimit
   )
 endif()
+
+add_entrypoint_object(getrlimit64 SRCS getrlimit64.cpp HDRS getrlimit64.h DEPENDS .getrlimit libc.src.__support.common libc.hdr.types.struct_rlimit64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(setrlimit64 SRCS setrlimit64.cpp HDRS setrlimit64.h DEPENDS .setrlimit libc.src.__support.common libc.hdr.types.struct_rlimit64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(prlimit64 SRCS prlimit64.cpp HDRS prlimit64.h DEPENDS .prlimit libc.src.__support.common libc.hdr.types.struct_rlimit64 libc.src.__support.File.large_file)

@@ -880,3 +880,17 @@ add_header(struct_group_filter HDR struct_group_filter.h DEPENDS .struct_sockadd
 add_header(struct_dirent64 HDR struct_dirent64.h DEPENDS .struct_dirent)
 add_header(__dirent64_filter_t HDR __dirent64_filter_t.h DEPENDS .struct_dirent64)
 add_header(__dirent64_compare_t HDR __dirent64_compare_t.h DEPENDS .struct_dirent64)
+
+add_header(blkcnt64_t HDR blkcnt64_t.h DEPENDS .blkcnt_t)
+add_header(fsblkcnt64_t HDR fsblkcnt64_t.h DEPENDS .fsblkcnt_t)
+add_header(fsfilcnt64_t HDR fsfilcnt64_t.h DEPENDS .fsfilcnt_t)
+add_header(rlim64_t HDR rlim64_t.h DEPENDS .rlim_t)
+add_header(fpos64_t HDR fpos64_t.h DEPENDS .fpos_t)
+add_header(struct_stat64 HDR struct_stat64.h DEPENDS .struct_stat .off64_t .ino64_t .blkcnt64_t)
+add_header(struct_statfs64 HDR struct_statfs64.h DEPENDS .struct_statfs .fsblkcnt64_t .fsfilcnt64_t)
+add_header(struct_statvfs64 HDR struct_statvfs64.h DEPENDS .struct_statvfs .fsblkcnt64_t .fsfilcnt64_t)
+add_header(struct_rlimit64 HDR struct_rlimit64.h DEPENDS .struct_rlimit .rlim64_t)
+
+add_header(__ftw64_func_t HDR __ftw64_func_t.h DEPENDS .struct_stat64 .struct_FTW)
+
+add_header(__nftw64_func_t HDR __nftw64_func_t.h DEPENDS .struct_stat64 .struct_FTW)

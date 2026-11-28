@@ -1884,6 +1884,161 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.dirent.versionsort64
   )
 endif()
+
+
+if(LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS
+    libc.src.fcntl.creat
+    libc.src.fcntl.open
+    libc.src.fcntl.openat
+    libc.src.fcntl.fallocate
+    libc.src.fcntl.posix_fadvise
+    libc.src.fcntl.posix_fallocate
+    libc.src.unistd.ftruncate
+    libc.src.unistd.lockf
+    libc.src.unistd.lseek
+    libc.src.unistd.pread
+    libc.src.unistd.pwrite
+    libc.src.unistd.truncate
+    libc.src.stdio.fgetpos
+    libc.src.stdio.fopen
+    libc.src.stdio.freopen
+    libc.src.stdio.fseeko
+    libc.src.stdio.fsetpos
+    libc.src.stdio.ftello
+    libc.src.stdio.tmpfile
+    libc.src.sys.resource.getrlimit
+    libc.src.sys.resource.setrlimit
+    libc.src.sys.resource.prlimit
+    libc.src.sys.sendfile.sendfile
+    libc.src.sys.stat.stat
+    libc.src.sys.stat.fstat
+    libc.src.sys.stat.fstatat
+    libc.src.sys.stat.lstat
+    libc.src.sys.statfs.statfs
+    libc.src.sys.statfs.fstatfs
+    libc.src.sys.statvfs.statvfs
+    libc.src.sys.statvfs.fstatvfs
+    libc.src.sys.uio.preadv
+    libc.src.sys.uio.pwritev
+    libc.src.sys.uio.preadv2
+    libc.src.sys.uio.pwritev2
+    libc.src.ftw.ftw
+    libc.src.ftw.nftw
+  )
+# Native large-file spellings follow their selected base providers.
+if("libc.src.fcntl.creat" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.fcntl.creat64)
+endif()
+if("libc.src.fcntl.open" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.fcntl.open64)
+endif()
+if("libc.src.fcntl.openat" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.fcntl.openat64)
+endif()
+if("libc.src.fcntl.fallocate" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.fcntl.fallocate64)
+endif()
+if("libc.src.fcntl.posix_fadvise" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.fcntl.posix_fadvise64)
+endif()
+if("libc.src.fcntl.posix_fallocate" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.fcntl.posix_fallocate64)
+endif()
+if("libc.src.unistd.ftruncate" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.unistd.ftruncate64)
+endif()
+if("libc.src.unistd.lockf" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.unistd.lockf64)
+endif()
+if("libc.src.unistd.lseek" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.unistd.lseek64)
+endif()
+if("libc.src.unistd.pread" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.unistd.pread64)
+endif()
+if("libc.src.unistd.pwrite" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.unistd.pwrite64)
+endif()
+if("libc.src.unistd.truncate" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.unistd.truncate64)
+endif()
+if("libc.src.stdio.fgetpos" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.fgetpos64)
+endif()
+if("libc.src.stdio.fopen" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.fopen64)
+endif()
+if("libc.src.stdio.freopen" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.freopen64)
+endif()
+if("libc.src.stdio.fseeko" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.fseeko64)
+endif()
+if("libc.src.stdio.fsetpos" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.fsetpos64)
+endif()
+if("libc.src.stdio.ftello" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.ftello64)
+endif()
+if("libc.src.stdio.tmpfile" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.stdio.tmpfile64)
+endif()
+if("libc.src.sys.resource.getrlimit" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.resource.getrlimit64)
+endif()
+if("libc.src.sys.resource.setrlimit" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.resource.setrlimit64)
+endif()
+if("libc.src.sys.resource.prlimit" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.resource.prlimit64)
+endif()
+if("libc.src.sys.sendfile.sendfile" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.sendfile.sendfile64)
+endif()
+if("libc.src.sys.stat.stat" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.stat.stat64)
+endif()
+if("libc.src.sys.stat.fstat" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.stat.fstat64)
+endif()
+if("libc.src.sys.stat.fstatat" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.stat.fstatat64)
+endif()
+if("libc.src.sys.stat.lstat" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.stat.lstat64)
+endif()
+if("libc.src.sys.statfs.statfs" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.statfs.statfs64)
+endif()
+if("libc.src.sys.statfs.fstatfs" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.statfs.fstatfs64)
+endif()
+if("libc.src.sys.statvfs.statvfs" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.statvfs.statvfs64)
+endif()
+if("libc.src.sys.statvfs.fstatvfs" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.statvfs.fstatvfs64)
+endif()
+if("libc.src.sys.uio.preadv" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.uio.preadv64)
+endif()
+if("libc.src.sys.uio.pwritev" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.uio.pwritev64)
+endif()
+if("libc.src.sys.uio.preadv2" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.uio.preadv64v2)
+endif()
+if("libc.src.sys.uio.pwritev2" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sys.uio.pwritev64v2)
+endif()
+if("libc.src.ftw.ftw" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.ftw.ftw64)
+endif()
+if("libc.src.ftw.nftw" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.ftw.nftw64)
+endif()
+endif()
 set(TARGET_LLVMLIBC_ENTRYPOINTS
   ${TARGET_LIBC_ENTRYPOINTS}
   ${TARGET_LIBM_ENTRYPOINTS}

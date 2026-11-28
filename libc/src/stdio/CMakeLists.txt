@@ -394,3 +394,17 @@ endforeach()
 if(LIBC_TARGET_OS_IS_LINUX)
   add_entrypoint_object(renameat2 ALIAS DEPENDS .linux.renameat2)
 endif()
+
+add_entrypoint_object(fgetpos64 SRCS fgetpos64.cpp HDRS fgetpos64.h DEPENDS .fgetpos libc.src.__support.common libc.hdr.types.fpos64_t)
+
+add_entrypoint_object(fopen64 SRCS fopen64.cpp HDRS fopen64.h DEPENDS .fopen libc.src.__support.common)
+
+add_entrypoint_object(freopen64 SRCS freopen64.cpp HDRS freopen64.h DEPENDS .freopen libc.src.__support.common)
+
+add_entrypoint_object(fseeko64 SRCS fseeko64.cpp HDRS fseeko64.h DEPENDS .fseeko libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(fsetpos64 SRCS fsetpos64.cpp HDRS fsetpos64.h DEPENDS .fsetpos libc.src.__support.common libc.hdr.types.fpos64_t)
+
+add_entrypoint_object(ftello64 SRCS ftello64.cpp HDRS ftello64.h DEPENDS .ftello libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(tmpfile64 SRCS tmpfile64.cpp HDRS tmpfile64.h DEPENDS .tmpfile libc.src.__support.common)

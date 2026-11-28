@@ -731,3 +731,15 @@ add_entrypoint_object(closefrom ALIAS DEPENDS .${LIBC_TARGET_OS}.closefrom)
 add_entrypoint_object(getdtablesize ALIAS DEPENDS .${LIBC_TARGET_OS}.getdtablesize)
 
 add_entrypoint_object(copy_file_range ALIAS DEPENDS .${LIBC_TARGET_OS}.copy_file_range)
+
+add_entrypoint_object(ftruncate64 SRCS ftruncate64.cpp HDRS ftruncate64.h DEPENDS .ftruncate libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(lockf64 SRCS lockf64.cpp HDRS lockf64.h DEPENDS .lockf libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(lseek64 SRCS lseek64.cpp HDRS lseek64.h DEPENDS .lseek libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(pread64 SRCS pread64.cpp HDRS pread64.h DEPENDS .pread libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(pwrite64 SRCS pwrite64.cpp HDRS pwrite64.h DEPENDS .pwrite libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(truncate64 SRCS truncate64.cpp HDRS truncate64.h DEPENDS .truncate libc.src.__support.common libc.hdr.types.off64_t)

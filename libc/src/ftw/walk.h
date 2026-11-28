@@ -1,4 +1,5 @@
-//===-- Private ftw/nftw adapter interface ------------------------*- C++ -*-===//
+//===-- Private ftw/nftw adapter interface ------------------------*- C++
+//-*-===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -9,6 +10,8 @@
 #ifndef LLVM_LIBC_SRC_FTW_WALK_H
 #define LLVM_LIBC_SRC_FTW_WALK_H
 
+#include "hdr/types/struct_stat64.h"
+#include "src/__support/File/large_file.h"
 #include "src/ftw/nftw.h"
 #include <ftw.h>
 
@@ -26,8 +29,20 @@ struct Callback {
   int (*modern)(const char *, const struct stat *, int, struct FTW *);
   int (*legacy)(const char *, const struct stat *, int);
 
+  int (*modern64)(const char *, const struct stat64 *, int,
+                  struct FTW *) = nullptr;
+  int (*legacy64)(const char *, const struct stat64 *, int) = nullptr;
+
   int operator()(const char *path, const struct stat *status, int type,
                  struct FTW *position) const {
+    if (modern64 || legacy64) {
+      struct stat64 converted{};
+      if (status)
+        internal::copy_stat(converted, *status);
+      const struct stat64 *value = status ? &converted : nullptr;
+      return modern64 ? modern64(path, value, type, position)
+                      : legacy64(path, value, type == FTW_SLN ? FTW_NS : type);
+    }
     if (modern)
       return modern(path, status, type, position);
     // Traditional ftw has no SLN event. Unlike nftw's permission-only NS,

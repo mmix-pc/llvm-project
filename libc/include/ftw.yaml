@@ -27,6 +27,9 @@ macros:
   - macro_name: FTW_XDEV
     macro_value: '16'
 types:
+  - type_name: __ftw64_func_t
+  - type_name: __nftw64_func_t
+  - type_name: struct_stat64
   - type_name: struct_FTW
   - type_name: __nftw_func_t
 functions:
@@ -45,3 +48,23 @@ functions:
       - type: const char *
       - type: int (*)(const char *, const struct stat *, int)
       - type: int
+
+  - name: ftw64
+    noexcept: false
+    return_type: int
+    arguments:
+    - type: const char *
+    - type: __ftw64_func_t
+    - type: int
+    standards:
+    - gnu
+  - name: nftw64
+    noexcept: false
+    return_type: int
+    arguments:
+    - type: const char *
+    - type: __nftw64_func_t
+    - type: int
+    - type: int
+    standards:
+    - gnu

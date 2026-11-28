@@ -9,6 +9,8 @@ add_object_library(
   HDRS walk.h nftw.h
   DEPENDS
     libc.include.ftw
+    libc.hdr.types.struct_stat64
+    libc.src.__support.File.large_file
     libc.hdr.errno_macros
     libc.hdr.fcntl_macros
     libc.src.__support.CPP.limits
@@ -31,3 +33,7 @@ foreach(name ftw nftw)
     COMPILE_OPTIONS -fexceptions -funwind-tables
   )
 endforeach()
+
+add_entrypoint_object(ftw64 SRCS ftw64.cpp HDRS ftw64.h DEPENDS .ftw libc.src.__support.common libc.hdr.types.struct_stat64 .walk)
+
+add_entrypoint_object(nftw64 SRCS nftw64.cpp HDRS nftw64.h DEPENDS .nftw libc.src.__support.common libc.hdr.types.struct_stat64 .walk)

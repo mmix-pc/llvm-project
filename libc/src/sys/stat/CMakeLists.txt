@@ -132,3 +132,11 @@ add_entrypoint_object(
 if(TARGET libc.src.sys.stat.${LIBC_TARGET_OS}.statx)
   add_entrypoint_object(statx ALIAS DEPENDS .${LIBC_TARGET_OS}.statx)
 endif()
+
+add_entrypoint_object(stat64 SRCS stat64.cpp HDRS stat64.h DEPENDS .stat libc.src.__support.common libc.hdr.types.struct_stat64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(fstat64 SRCS fstat64.cpp HDRS fstat64.h DEPENDS .fstat libc.src.__support.common libc.hdr.types.struct_stat64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(fstatat64 SRCS fstatat64.cpp HDRS fstatat64.h DEPENDS .fstatat libc.src.__support.common libc.hdr.types.struct_stat64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(lstat64 SRCS lstat64.cpp HDRS lstat64.h DEPENDS .lstat libc.src.__support.common libc.hdr.types.struct_stat64 libc.src.__support.File.large_file)

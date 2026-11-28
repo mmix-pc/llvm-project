@@ -23,3 +23,11 @@ add_entrypoint_object(pwritev ALIAS DEPENDS .${LIBC_TARGET_OS}.pwritev)
 add_entrypoint_object(preadv2 ALIAS DEPENDS .${LIBC_TARGET_OS}.preadv2)
 
 add_entrypoint_object(pwritev2 ALIAS DEPENDS .${LIBC_TARGET_OS}.pwritev2)
+
+add_entrypoint_object(preadv64 SRCS preadv64.cpp HDRS preadv64.h DEPENDS .preadv libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(pwritev64 SRCS pwritev64.cpp HDRS pwritev64.h DEPENDS .pwritev libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(preadv64v2 SRCS preadv64v2.cpp HDRS preadv64v2.h DEPENDS .preadv2 libc.src.__support.common libc.hdr.types.off64_t)
+
+add_entrypoint_object(pwritev64v2 SRCS pwritev64v2.cpp HDRS pwritev64v2.h DEPENDS .pwritev2 libc.src.__support.common libc.hdr.types.off64_t)

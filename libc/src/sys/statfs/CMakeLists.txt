@@ -15,3 +15,7 @@ add_entrypoint_object(
   DEPENDS
     .${LIBC_TARGET_OS}.fstatfs
 )
+
+add_entrypoint_object(statfs64 SRCS statfs64.cpp HDRS statfs64.h DEPENDS .statfs libc.src.__support.common libc.hdr.types.struct_statfs64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(fstatfs64 SRCS fstatfs64.cpp HDRS fstatfs64.h DEPENDS .fstatfs libc.src.__support.common libc.hdr.types.struct_statfs64 libc.src.__support.File.large_file)

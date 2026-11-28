@@ -1545,3 +1545,23 @@ add_proxy_header_library(eventfd_t HDRS eventfd_t.h
   FULL_BUILD_DEPENDS libc.include.llvm-libc-types.eventfd_t)
 
 add_proxy_header_library(struct_dirent64 HDRS struct_dirent64.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_dirent64)
+
+add_proxy_header_library(struct_stat64 HDRS struct_stat64.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_stat64)
+
+add_proxy_header_library(struct_statfs64 HDRS struct_statfs64.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_statfs64)
+
+add_proxy_header_library(struct_statvfs64 HDRS struct_statvfs64.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_statvfs64)
+
+add_proxy_header_library(struct_rlimit64 HDRS struct_rlimit64.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_rlimit64)
+
+add_proxy_header_library(blkcnt64_t HDRS blkcnt64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.blkcnt64_t)
+
+add_proxy_header_library(fsblkcnt64_t HDRS fsblkcnt64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.fsblkcnt64_t)
+
+add_proxy_header_library(fsfilcnt64_t HDRS fsfilcnt64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.fsfilcnt64_t)
+
+add_proxy_header_library(rlim64_t HDRS rlim64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.rlim64_t)
+
+add_proxy_header_library(fpos64_t HDRS fpos64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.fpos64_t)
+
+add_proxy_header_library(off64_t HDRS off64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.off64_t)

@@ -1,6 +1,8 @@
 header: sys/sendfile.h
 standards:
   - linux
+types:
+  - type_name: off64_t
 functions:
   - name: sendfile
     return_type: ssize_t
@@ -9,3 +11,13 @@ functions:
       - type: int
       - type: off_t *
       - type: size_t
+
+  - name: sendfile64
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: int
+    - type: off64_t *
+    - type: size_t
+    standards:
+    - gnu

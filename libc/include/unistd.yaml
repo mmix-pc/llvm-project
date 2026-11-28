@@ -55,6 +55,7 @@ macros:
   - macro_name: _POSIX_THREADS
     macro_header: unistd-macros.h
 types:
+  - type_name: off64_t
   - type_name: intptr_t
   - type_name: uid_t
   - type_name: gid_t
@@ -823,3 +824,55 @@ functions:
       - type: off_t *
       - type: size_t
       - type: unsigned int
+
+  - name: ftruncate64
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: int
+    - type: off64_t
+  - name: lockf64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: int
+    - type: int
+    - type: off64_t
+  - name: lseek64
+    standards:
+    - gnu
+    return_type: off64_t
+    arguments:
+    - type: int
+    - type: off64_t
+    - type: int
+  - name: pread64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: void *
+    - type: size_t
+    - type: off64_t
+  - name: pwrite64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: const void *
+    - type: size_t
+    - type: off64_t
+  - name: truncate64
+    standards:
+    - gnu
+    return_type: int
+    arguments:
+    - type: const char *
+    - type: off64_t

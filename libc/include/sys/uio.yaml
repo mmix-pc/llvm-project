@@ -21,6 +21,7 @@ macros:
   - macro_name: RWF_NOSIGNAL
     macro_header: sys-uio-macros.h
 types:
+  - type_name: off64_t
   - type_name: off_t
   - type_name: size_t
   - type_name: struct_iovec
@@ -82,3 +83,46 @@ functions:
       - type: int
       - type: off_t
       - type: int
+
+  - name: preadv64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: const struct iovec *
+    - type: int
+    - type: off64_t
+  - name: pwritev64
+    noexcept: false
+    standards:
+    - gnu
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: const struct iovec *
+    - type: int
+    - type: off64_t
+  - name: preadv64v2
+    noexcept: false
+    standards:
+    - gnu
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: const struct iovec *
+    - type: int
+    - type: off64_t
+    - type: int
+  - name: pwritev64v2
+    noexcept: false
+    standards:
+    - gnu
+    return_type: ssize_t
+    arguments:
+    - type: int
+    - type: const struct iovec *
+    - type: int
+    - type: off64_t
+    - type: int

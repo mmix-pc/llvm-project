@@ -8,3 +8,5 @@ add_entrypoint_object(
   DEPENDS
     .${LIBC_TARGET_OS}.sendfile
 )
+
+add_entrypoint_object(sendfile64 SRCS sendfile64.cpp HDRS sendfile64.h DEPENDS .sendfile libc.src.__support.common libc.hdr.types.off64_t)

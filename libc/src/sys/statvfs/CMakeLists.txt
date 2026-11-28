@@ -15,3 +15,7 @@ add_entrypoint_object(
   DEPENDS
     .${LIBC_TARGET_OS}.fstatvfs
 )
+
+add_entrypoint_object(statvfs64 SRCS statvfs64.cpp HDRS statvfs64.h DEPENDS .statvfs libc.src.__support.common libc.hdr.types.struct_statvfs64 libc.src.__support.File.large_file)
+
+add_entrypoint_object(fstatvfs64 SRCS fstatvfs64.cpp HDRS fstatvfs64.h DEPENDS .fstatvfs libc.src.__support.common libc.hdr.types.struct_statvfs64 libc.src.__support.File.large_file)

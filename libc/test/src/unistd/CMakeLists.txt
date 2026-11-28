@@ -1321,3 +1321,7 @@ if(LIBC_TARGET_OS_IS_LINUX)
       libc.src.__support.OSUtil.osutil libc.src.errno.errno
       libc.hdr.fcntl_macros libc.include.sys_syscall)
 endif()
+
+add_libc_test(largefile_test SUITE libc_unistd_unittests
+  SRCS largefile_test.cpp
+  DEPENDS libc.src.fcntl.open64 libc.src.unistd.close libc.src.unistd.pwrite64 libc.src.unistd.pread64 libc.src.unistd.lseek64 libc.src.unistd.ftruncate64 libc.src.sys.stat.fstat64 libc.src.sys.stat.fstat libc.src.stdio.fopen64 libc.src.stdio.fclose libc.src.stdio.fseeko64 libc.src.stdio.ftello64 libc.src.stdio.fgetpos64 libc.src.stdio.fsetpos64 libc.src.stdio.remove libc.src.sys.resource.getrlimit64 libc.src.sys.resource.getrlimit libc.hdr.fcntl_macros libc.hdr.stdio_macros libc.hdr.sys_resource_macros)
