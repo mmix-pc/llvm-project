@@ -294,3 +294,17 @@ if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
       libc.hdr.types.struct_tm libc.include.sys_syscall
   )
 endif()
+
+if(LIBC_TARGET_ARCHITECTURE MATCHES "^(mmix|x86_64)$")
+  add_entrypoint_object(
+    clock_adjtime
+    SRCS clock_adjtime.cpp
+    HDRS ../clock_adjtime.h
+    DEPENDS
+      libc.hdr.types.struct_timex
+      libc.hdr.types.clockid_t
+      libc.include.sys_syscall
+      libc.src.__support.OSUtil.osutil
+      libc.src.errno.errno
+  )
+endif()

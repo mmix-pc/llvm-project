@@ -360,6 +360,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     # sys/resource.h entrypoints
     libc.src.sys.resource.getpriority
     libc.src.sys.resource.getrlimit
+    libc.src.sys.resource.prlimit
     libc.src.sys.resource.getrusage
     libc.src.sys.resource.setpriority
     libc.src.sys.resource.setrlimit
@@ -487,6 +488,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.unistd.close_range
     libc.src.unistd.closefrom
     libc.src.unistd.getdtablesize
+    libc.src.unistd.get_current_dir_name
   libc.src.sys.uio.preadv
   libc.src.sys.uio.pwritev
   libc.src.sys.uio.preadv2
@@ -1542,6 +1544,8 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.stdio.rewind
     libc.src.stdio.setbuf
     libc.src.stdio.setvbuf
+    libc.src.stdio.setlinebuf
+    libc.src.stdio.setbuffer
     libc.src.stdio.stderr
     libc.src.stdio.stdin
     libc.src.stdio.stdout
@@ -1638,6 +1642,8 @@ if(LLVM_LIBC_FULL_BUILD)
     libc.src.time.clock
     libc.src.time.clock_getcpuclockid
     libc.src.time.clock_gettime
+    libc.src.time.clock_adjtime
+    libc.src.sys.time.adjtime
     libc.src.time.clock_settime
     libc.src.time.difftime
     libc.src.time.gmtime

@@ -782,6 +782,17 @@ functions:
     return_type: int
     arguments:
       - type: const char *
+  - name: execvpe
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: char *const *
+      - type: char *const *
+  - name: get_current_dir_name
+    standards: [gnu]
+    return_type: char *
+    arguments: []
   - name: close_range
     standards:
       - gnu

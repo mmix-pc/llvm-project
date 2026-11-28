@@ -454,3 +454,7 @@ add_entrypoint_object(
     libc.src.__support.libc_errno
     libc.src.__support.macros.null_check
 )
+
+if(LIBC_TARGET_OS_IS_LINUX AND LIBC_TARGET_ARCHITECTURE MATCHES "^(mmix|x86_64)$")
+  add_entrypoint_object(clock_adjtime ALIAS DEPENDS .linux.clock_adjtime)
+endif()

@@ -377,6 +377,20 @@ if(LIBC_TARGET_OS_IS_LINUX)
   )
 endif()
 
+foreach(helper setlinebuf setbuffer)
+  add_entrypoint_object(
+    ${helper}
+    SRCS ${helper}.cpp
+    HDRS ${helper}.h
+    DEPENDS
+      .setvbuf
+      libc.hdr.stdio_macros
+      libc.hdr.types.FILE
+      libc.hdr.types.size_t
+      libc.src.__support.common
+  )
+endforeach()
+
 if(LIBC_TARGET_OS_IS_LINUX)
   add_entrypoint_object(renameat2 ALIAS DEPENDS .linux.renameat2)
 endif()

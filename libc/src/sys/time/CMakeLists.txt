@@ -36,3 +36,7 @@ add_entrypoint_object(
   DEPENDS
     .${LIBC_TARGET_OS}.settimeofday
 )
+
+if(LIBC_TARGET_OS_IS_LINUX AND LIBC_TARGET_ARCHITECTURE MATCHES "^(mmix|x86_64)$")
+  add_entrypoint_object(adjtime ALIAS DEPENDS .linux.adjtime)
+endif()

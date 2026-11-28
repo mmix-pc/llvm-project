@@ -345,12 +345,9 @@ add_entrypoint_object(
     libc.src.errno.errno
 )
 
-add_entrypoint_object(
-  execvp
-  SRCS
-    execvp.cpp
-  HDRS
-    ../execvp.h
+add_header_library(
+  exec_path
+  HDRS exec_path.h
   DEPENDS
     libc.src.__support.CPP.stringstream
     libc.src.__support.common
@@ -358,8 +355,19 @@ add_entrypoint_object(
     libc.src.stdlib.malloc
     libc.src.stdlib.free
     libc.src.stdlib.getenv
-    libc.src.unistd.environ
     libc.src.unistd.execve
+)
+add_entrypoint_object(
+  execvp
+  SRCS execvp.cpp
+  HDRS ../execvp.h
+  DEPENDS .exec_path libc.src.unistd.environ
+)
+add_entrypoint_object(
+  execvpe
+  SRCS execvpe.cpp
+  HDRS ../execvpe.h
+  DEPENDS .exec_path
 )
 
 add_entrypoint_object(
@@ -1206,6 +1214,20 @@ add_entrypoint_object(setusershell SRCS setusershell.cpp HDRS ../setusershell.h 
 add_entrypoint_object(endusershell SRCS endusershell.cpp HDRS ../endusershell.h DEPENDS .usershell_internal)
 
 add_entrypoint_object(acct SRCS acct.cpp HDRS ../acct.h DEPENDS libc.include.sys_syscall libc.src.__support.OSUtil.osutil libc.src.errno.errno)
+
+add_entrypoint_object(
+  get_current_dir_name
+  SRCS get_current_dir_name.cpp
+  HDRS ../get_current_dir_name.h
+  DEPENDS
+    libc.hdr.errno_macros libc.hdr.fcntl_macros libc.hdr.types.struct_dirent
+    libc.hdr.func.malloc libc.hdr.func.realloc libc.hdr.func.free
+    libc.src.__support.OSUtil.osutil libc.src.__support.common
+    libc.src.errno.errno libc.src.stdlib.getenv
+    libc.src.sys.stat.fstat libc.src.sys.stat.fstatat libc.src.unistd.getcwd
+    libc.src.string.memory_utils.inline_memcpy
+    libc.src.string.memory_utils.inline_memmove libc.include.sys_syscall
+)
 
 add_entrypoint_object(close_range SRCS close_range.cpp HDRS ../close_range.h DEPENDS libc.include.sys_syscall libc.src.__support.OSUtil.osutil libc.src.errno.errno libc.src.__support.common)
 

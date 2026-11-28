@@ -451,3 +451,16 @@ add_libc_test(
     libc.src.time.tz_variables
     libc.src.time.tzset
 )
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    clock_adjtime_test
+    SUITE libc_time_unittests
+    SRCS clock_adjtime_test.cpp
+    DEPENDS
+      libc.src.time.clock_adjtime
+      libc.hdr.time_macros
+      libc.hdr.sys_timex_macros
+      libc.src.errno.errno
+  )
+endif()

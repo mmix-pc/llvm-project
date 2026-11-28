@@ -513,6 +513,7 @@ add_header_macro(
     .llvm-libc-types.struct_tm
     .llvm-libc-types.struct_timespec
     .llvm-libc-types.struct_itimerspec
+    .llvm-libc-types.struct_timex
     .llvm-libc-types.struct_timeval
     .llvm-libc-types.clockid_t
     .llvm-libc-types.rsize_t
@@ -1176,7 +1177,7 @@ add_header_macro(
   sys_timex
   ../libc/include/sys/timex.yaml
   sys/timex.h
-  DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_timex .llvm-libc-macros.sys_timex_macros
+  DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_timex .llvm-libc-types.clockid_t .llvm-libc-macros.sys_timex_macros
 )
 
 add_header_macro(

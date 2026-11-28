@@ -9,6 +9,7 @@ macros:
   - macro_name: TIMER_ABSTIME
     macro_header: time-macros.h
 types:
+  - type_name: struct_timex
   - type_name: struct_timeval
   - type_name: clockid_t
   - type_name: errno_t
@@ -242,3 +243,9 @@ functions:
     arguments:
       - type: pid_t
       - type: clockid_t *
+  - name: clock_adjtime
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: clockid_t
+      - type: struct timex *

@@ -718,6 +718,12 @@ add_entrypoint_object(daemon SRCS daemon.cpp HDRS daemon.h DEPENDS
 
 add_entrypoint_object(acct ALIAS DEPENDS .${LIBC_TARGET_OS}.acct)
 
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_entrypoint_object(execvpe ALIAS DEPENDS .linux.execvpe)
+endif()
+
+add_entrypoint_object(get_current_dir_name ALIAS DEPENDS .${LIBC_TARGET_OS}.get_current_dir_name)
+
 add_entrypoint_object(close_range ALIAS DEPENDS .${LIBC_TARGET_OS}.close_range)
 
 add_entrypoint_object(closefrom ALIAS DEPENDS .${LIBC_TARGET_OS}.closefrom)

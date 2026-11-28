@@ -36,3 +36,11 @@ add_entrypoint_object(
   DEPENDS
     .${LIBC_TARGET_OS}.setrlimit
 )
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_entrypoint_object(
+    prlimit
+    ALIAS
+    DEPENDS .linux.prlimit
+  )
+endif()

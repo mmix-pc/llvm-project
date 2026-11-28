@@ -19,6 +19,9 @@ macros:
   - macro_name: PRIO_USER
     macro_header: sys-resource-macros.h
 types:
+  - type_name: pid_t
+    standards:
+      - gnu
   - type_name: struct_rlimit
   - type_name: rlim_t
   - type_name: struct_rusage
@@ -61,3 +64,12 @@ functions:
     arguments:
       - type: int
       - type: const struct rlimit *
+  - name: prlimit
+    standards:
+      - gnu
+    return_type: int
+    arguments:
+      - type: pid_t
+      - type: int
+      - type: const struct rlimit *
+      - type: struct rlimit *

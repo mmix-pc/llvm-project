@@ -46,3 +46,9 @@ functions:
     arguments:
       - type: struct timeval *
       - type: void *
+  - name: adjtime
+    standards: [bsd]
+    return_type: int
+    arguments:
+      - type: const struct timeval *
+      - type: struct timeval *

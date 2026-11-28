@@ -72,3 +72,18 @@ add_entrypoint_object(
     libc.src.__support.OSUtil.osutil
     libc.src.__support.libc_errno
 )
+
+if(LIBC_TARGET_ARCHITECTURE MATCHES "^(mmix|x86_64)$")
+  add_entrypoint_object(
+    adjtime
+    SRCS adjtime.cpp
+    HDRS ../adjtime.h
+    DEPENDS
+      libc.hdr.types.struct_timeval
+      libc.hdr.time_macros
+      libc.hdr.sys_timex_macros
+      libc.src.time.clock_adjtime
+      libc.src.__support.common
+      libc.src.errno.errno
+  )
+endif()

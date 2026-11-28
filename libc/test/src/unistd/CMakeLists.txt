@@ -1268,6 +1268,34 @@ add_libc_test(daemon_test SUITE libc_unistd_unittests
     libc.src.__support.OSUtil.linux.syscall_wrappers.close)
 
 if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    execvpe_test
+    SUITE libc_unistd_unittests
+    SRCS execvpe_test.cpp ${LIBC_SOURCE_DIR}/src/unistd/linux/execvpe.cpp
+    DEPENDS
+      libc.src.__support.CPP.stringstream
+      libc.src.__support.common
+      libc.src.__support.libc_errno
+      libc.src.errno.errno
+  )
+endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    get_current_dir_name_test
+    SUITE libc_unistd_unittests
+    SRCS get_current_dir_name_test.cpp ${LIBC_SOURCE_DIR}/src/unistd/linux/get_current_dir_name.cpp
+    DEPENDS
+      libc.hdr.errno_macros libc.hdr.fcntl_macros libc.hdr.types.struct_dirent
+      libc.hdr.func.malloc libc.hdr.func.realloc libc.hdr.func.free
+      libc.src.__support.OSUtil.osutil libc.src.__support.common
+      libc.src.errno.errno libc.src.sys.stat.fstat libc.src.sys.stat.fstatat
+      libc.src.string.memory_utils.inline_memcpy libc.src.string.memory_utils.inline_memmove
+      libc.include.sys_syscall
+  )
+endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
   add_libc_test(descriptor_range_test SUITE libc_unistd_unittests
     SRCS descriptor_range_test.cpp
     DEPENDS libc.src.unistd.close_range libc.src.unistd.closefrom

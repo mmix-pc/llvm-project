@@ -672,6 +672,18 @@ functions:
       - type: const char *__restrict
       - type: const char *__restrict
       - type: va_list
+  - name: setlinebuf
+    standards: [bsd]
+    return_type: void
+    arguments:
+      - type: FILE *
+  - name: setbuffer
+    standards: [bsd]
+    return_type: void
+    arguments:
+      - type: FILE *
+      - type: char *
+      - type: size_t
   - name: renameat2
     standards: [gnu]
     return_type: int

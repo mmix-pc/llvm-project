@@ -65,3 +65,18 @@ add_libc_test(
     libc.src.errno.errno
     libc.test.UnitTest.ErrnoCheckingTest
 )
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(
+    adjtime_test
+    SUITE libc_sys_time_unittests
+    SRCS adjtime_test.cpp ${LIBC_SOURCE_DIR}/src/sys/time/linux/adjtime.cpp
+    DEPENDS
+      libc.hdr.types.struct_timeval
+      libc.hdr.types.struct_timex
+      libc.hdr.time_macros
+      libc.hdr.sys_timex_macros
+      libc.src.__support.common
+      libc.src.errno.errno
+  )
+endif()

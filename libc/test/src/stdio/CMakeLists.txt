@@ -1079,6 +1079,24 @@ if(LIBC_TARGET_OS_IS_LINUX)
 endif()
 
 add_libc_test(
+  buffering_helpers_test
+  SUITE libc_stdio_unittests
+  SRCS buffering_helpers_test.cpp
+  DEPENDS
+    libc.src.stdio.setlinebuf
+    libc.src.stdio.setbuffer
+    libc.src.stdio.fdopen
+    libc.src.stdio.fwrite
+    libc.src.stdio.fflush
+    libc.src.stdio.fclose
+    libc.src.unistd.pipe2
+    libc.src.unistd.read
+    libc.src.unistd.close
+    libc.hdr.fcntl_macros
+    libc.src.errno.errno
+)
+
+add_libc_test(
   renameat2_test
   SUITE libc_stdio_unittests
   SRCS renameat2_test.cpp
