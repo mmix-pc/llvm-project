@@ -4,8 +4,8 @@
 
 #ifndef LLVM_LIBC_NETINET_IP_H
 #define LLVM_LIBC_NETINET_IP_H
-#include <netinet/in.h>
 #include <linux/ip.h>
+#include <netinet/in.h>
 #define IPVERSION 4
 #define IP_MAXPACKET 65535
 #define MAXTTL 255
@@ -30,6 +30,18 @@
 #define IPTOS_DSCP_AF42 0x90
 #define IPTOS_DSCP_AF43 0x98
 #define IPTOS_DSCP_EF 0xb8
+#define IPTOS_CLASS_CS0 0x00
+#define IPTOS_CLASS_CS1 0x20
+#define IPTOS_CLASS_CS2 0x40
+#define IPTOS_CLASS_CS3 0x60
+#define IPTOS_CLASS_CS4 0x80
+#define IPTOS_CLASS_CS5 0xa0
+#define IPTOS_CLASS_CS6 0xc0
+#define IPTOS_CLASS_CS7 0xe0
+#define IPTOS_CLASS_MASK 0xe0
+#define IPTOS_CLASS(tos) ((tos) & IPTOS_CLASS_MASK)
+#define IPTOS_CLASS_DEFAULT IPTOS_CLASS_CS0
+#define IPTOS_LOWCOST 0x02
 #if !defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_DEFAULT)
 struct ip {
 #if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__

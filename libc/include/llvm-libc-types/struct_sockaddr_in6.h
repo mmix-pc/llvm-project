@@ -20,6 +20,10 @@
 #include "sa_family_t.h"
 #include "struct_in6_addr.h"
 
+// Coordinate with Linux UAPI without claiming another libc identity.
+#if (!defined(_UAPI_LINUX_IN6_H) && !defined(_LINUX_IN6_H)) ||                 \
+    !__UAPI_DEF_SOCKADDR_IN6
+
 struct __attribute__((may_alias)) sockaddr_in6 {
   sa_family_t sin6_family;
   in_port_t sin6_port;
@@ -27,5 +31,11 @@ struct __attribute__((may_alias)) sockaddr_in6 {
   struct in6_addr sin6_addr;
   uint32_t sin6_scope_id;
 };
+
+#ifdef __linux__
+#undef __UAPI_DEF_SOCKADDR_IN6
+#define __UAPI_DEF_SOCKADDR_IN6 0
+#endif
+#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_SOCKADDR_IN6_H

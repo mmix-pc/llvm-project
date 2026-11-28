@@ -53,4 +53,7 @@
 #define h_errno (*__h_errno_location())
 #define h_addr h_addr_list[0]
 
+#define NI_MAXHOST 1025
+#define NI_MAXSERV 32
+
 #endif // LLVM_LIBC_MACROS_LINUX_NETDB_MACROS_H

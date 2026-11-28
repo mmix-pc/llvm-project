@@ -13,33 +13,110 @@
 #include "../llvm-libc-types/in_addr_t.h"
 #include "../llvm-libc-types/struct_in6_addr.h"
 
+#if (!defined(_UAPI_LINUX_IN_H) && !defined(_LINUX_IN_H)) ||                   \
+    !__UAPI_DEF_IN_IPPROTO
 #define IPPROTO_IP 0
 #define IPPROTO_ICMP 1
-#define IPPROTO_TCP 6
-#define IPPROTO_UDP 17
-#define IPPROTO_IPV6 41
-#define IPPROTO_RAW 255
-#define IPPROTO_HOPOPTS 0
 #define IPPROTO_IGMP 2
 #define IPPROTO_IPIP 4
-#define IPPROTO_ROUTING 43
-#define IPPROTO_FRAGMENT 44
+#define IPPROTO_TCP 6
+#define IPPROTO_EGP 8
+#define IPPROTO_PUP 12
+#define IPPROTO_UDP 17
+#define IPPROTO_IDP 22
+#define IPPROTO_TP 29
+#define IPPROTO_DCCP 33
+#define IPPROTO_IPV6 41
+#define IPPROTO_RSVP 46
 #define IPPROTO_GRE 47
 #define IPPROTO_ESP 50
 #define IPPROTO_AH 51
+#define IPPROTO_MTP 92
+#define IPPROTO_BEETPH 94
+#define IPPROTO_ENCAP 98
+#define IPPROTO_PIM 103
+#define IPPROTO_COMP 108
+#define IPPROTO_L2TP 115
+#define IPPROTO_SCTP 132
+#define IPPROTO_UDPLITE 136
+#define IPPROTO_MPLS 137
+#define IPPROTO_ETHERNET 143
+#define IPPROTO_AGGFRAG 144
+#define IPPROTO_RAW 255
+#define IPPROTO_SMC 256
+#define IPPROTO_MPTCP 262
+#define IPPROTO_MAX 263
+#ifdef __linux__
+#undef __UAPI_DEF_IN_IPPROTO
+#define __UAPI_DEF_IN_IPPROTO 0
+#endif
+#endif
+#if (!defined(_UAPI_LINUX_IN6_H) && !defined(_LINUX_IN6_H)) ||                 \
+    !__UAPI_DEF_IPPROTO_V6
+#define IPPROTO_HOPOPTS 0
+#define IPPROTO_ROUTING 43
+#define IPPROTO_FRAGMENT 44
 #define IPPROTO_ICMPV6 58
 #define IPPROTO_NONE 59
 #define IPPROTO_DSTOPTS 60
+#define IPPROTO_MH 135
+#ifdef __linux__
+#undef __UAPI_DEF_IPPROTO_V6
+#define __UAPI_DEF_IPPROTO_V6 0
+#endif
+#endif
+#if (!defined(_UAPI_LINUX_IN_H) && !defined(_LINUX_IN_H)) ||                   \
+    !__UAPI_DEF_IN_CLASS
+#define IN_CLASSA(address)                                                     \
+  (((__UINT32_TYPE__)(address) & 0x80000000U) == 0x00000000U)
+#define IN_CLASSA_NET 0xff000000U
+#define IN_CLASSA_HOST 0x00ffffffU
+#define IN_CLASSA_NSHIFT 24
+#define IN_CLASSB(address)                                                     \
+  (((__UINT32_TYPE__)(address) & 0xc0000000U) == 0x80000000U)
 #define IN_CLASSB_NET 0xffff0000U
 #define IN_CLASSB_HOST 0x0000ffffU
-#define IN_CLASSD(address) (((__UINT32_TYPE__)(address) & 0xf0000000U) == 0xe0000000U)
+#define IN_CLASSB_NSHIFT 16
+#define IN_CLASSC(address)                                                     \
+  (((__UINT32_TYPE__)(address) & 0xe0000000U) == 0xc0000000U)
+#define IN_CLASSC_NET 0xffffff00U
+#define IN_CLASSC_HOST 0x000000ffU
+#define IN_CLASSC_NSHIFT 8
+#define IN_CLASSD(address)                                                     \
+  (((__UINT32_TYPE__)(address) & 0xf0000000U) == 0xe0000000U)
+#define IN_CLASSA_MAX 128
+#define IN_CLASSB_MAX 65536
 #define IN_MULTICAST(address) IN_CLASSD(address)
-
-#define INADDR_ANY __LLVM_LIBC_CAST(static_cast, in_addr_t, 0x00000000)
-#define INADDR_BROADCAST __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xffffffff)
-#define INADDR_NONE __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xffffffff)
-// Not specified by POSIX, added in SVR4
-#define INADDR_LOOPBACK __LLVM_LIBC_CAST(static_cast, in_addr_t, 0x7f000001)
+#define IN_MULTICAST_NET 0xe0000000U
+#define IN_BADCLASS(address)                                                   \
+  (((__UINT32_TYPE__)(address) & 0xf0000000U) == 0xf0000000U)
+#define IN_EXPERIMENTAL(address) IN_BADCLASS(address)
+#define IN_CLASSE(address) IN_BADCLASS(address)
+#define IN_CLASSE_NET 0xffffffffU
+#define IN_CLASSE_NSHIFT 0
+#define IN_LOOPBACKNET 127
+#define IN_LOOPBACK(address)                                                   \
+  (((__UINT32_TYPE__)(address) & 0xff000000U) == 0x7f000000U)
+#define INADDR_ANY __LLVM_LIBC_CAST(static_cast, in_addr_t, 0x00000000U)
+#define INADDR_BROADCAST __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xffffffffU)
+#define INADDR_NONE __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xffffffffU)
+#define INADDR_DUMMY __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xc0000008U)
+#define INADDR_LOOPBACK __LLVM_LIBC_CAST(static_cast, in_addr_t, 0x7f000001U)
+#define INADDR_UNSPEC_GROUP                                                    \
+  __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xe0000000U)
+#define INADDR_ALLHOSTS_GROUP                                                  \
+  __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xe0000001U)
+#define INADDR_ALLRTRS_GROUP                                                   \
+  __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xe0000002U)
+#define INADDR_ALLSNOOPERS_GROUP                                               \
+  __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xe000006aU)
+#define INADDR_MAX_LOCAL_GROUP                                                 \
+  __LLVM_LIBC_CAST(static_cast, in_addr_t, 0xe00000ffU)
+#ifdef __linux__
+#undef __UAPI_DEF_IN_CLASS
+#define __UAPI_DEF_IN_CLASS 0
+#endif
+#endif
 
 #define IN6ADDR_ANY_INIT                                                       \
   {                                                                            \
@@ -123,5 +200,20 @@ __llvm_libc_in6_multicast_scope(const struct in6_addr *__address,
 #define IN6_IS_ADDR_MC_SITELOCAL(a) (__llvm_libc_in6_multicast_scope((a), 0x5))
 #define IN6_IS_ADDR_MC_ORGLOCAL(a) (__llvm_libc_in6_multicast_scope((a), 0x8))
 #define IN6_IS_ADDR_MC_GLOBAL(a) (__llvm_libc_in6_multicast_scope((a), 0xe))
+
+#ifndef IP_MSFILTER_SIZE
+#define IP_MSFILTER_SIZE(count)                                                \
+  (sizeof(struct ip_msfilter) - sizeof(struct in_addr) +                       \
+   (count) * sizeof(struct in_addr))
+#endif
+#ifndef GROUP_FILTER_SIZE
+#define GROUP_FILTER_SIZE(count)                                               \
+  (sizeof(struct group_filter) - sizeof(struct sockaddr_storage) +             \
+   (count) * sizeof(struct sockaddr_storage))
+#endif
+#ifndef MCAST_EXCLUDE
+#define MCAST_EXCLUDE 0
+#define MCAST_INCLUDE 1
+#endif
 
 #endif // LLVM_LIBC_MACROS_NETINET_IN_MACROS_H

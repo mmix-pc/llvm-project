@@ -141,11 +141,11 @@ macros:
   - macro_name: IPV6_JOIN_GROUP
     macro_value: 20 # struct ipv6_mreq
   - macro_name: IPV6_ADD_MEMBERSHIP
-    macro_value: IPV6_JOIN_GROUP
+    macro_value: 20
   - macro_name: IPV6_LEAVE_GROUP
     macro_value: 21 # struct ipv6_mreq
   - macro_name: IPV6_DROP_MEMBERSHIP
-    macro_value: IPV6_LEAVE_GROUP
+    macro_value: 21
   - macro_name: IPV6_ROUTER_ALERT
     macro_value: 22 # int
   - macro_name: IPV6_MTU_DISCOVER
@@ -173,6 +173,7 @@ types:
   - type_name: in_addr_t
   - type_name: struct_sockaddr_in
   - type_name: struct_sockaddr_in6
+  - type_name: struct_group_filter
   - type_name: struct_group_req
   - type_name: struct_group_source_req
   - type_name: struct_in_addr

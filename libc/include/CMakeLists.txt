@@ -1455,6 +1455,7 @@ add_header_macro(
     .llvm-libc-types.struct_ipv6_mreq
     .llvm_libc_common_h
     .sys_socket
+    .llvm-libc-types.struct_group_filter
 )
 
 add_header_macro(
@@ -1646,7 +1647,7 @@ add_header(arpa_telnet PUBLIC HDR arpa/telnet.h)
 add_header(netinet_ip PUBLIC HDR netinet/ip.h DEPENDS .netinet_in)
 add_header(netinet_ip_icmp PUBLIC HDR netinet/ip_icmp.h DEPENDS .netinet_ip .stdint)
 add_header(netinet_ip6 PUBLIC HDR netinet/ip6.h DEPENDS .netinet_in .stdint)
-add_header(netinet_icmp6 PUBLIC HDR netinet/icmp6.h DEPENDS .stdint)
+add_header(netinet_icmp6 PUBLIC HDR netinet/icmp6.h DEPENDS .stdint .netinet_in)
 add_header(sys_kd PUBLIC HDR sys/kd.h)
 add_header(sys_vt PUBLIC HDR sys/vt.h)
 add_header(sys_mtio PUBLIC HDR sys/mtio.h)

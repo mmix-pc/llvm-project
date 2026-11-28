@@ -28,4 +28,9 @@
 #define DT_SEM 17
 #define DT_SHM 18
 
+#if !defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_DEFAULT)
+#define IFTODT(mode) (((mode) & 0170000) >> 12)
+#define DTTOIF(type) (((type) & 017) << 12)
+#endif
+
 #endif // LLVM_LIBC_MACROS_LINUX_DIRENT_MACROS_H

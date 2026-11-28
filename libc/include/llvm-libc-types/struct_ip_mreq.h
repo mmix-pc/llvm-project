@@ -16,9 +16,18 @@
 
 #include "struct_in_addr.h"
 
+// Coordinate with Linux UAPI without claiming another libc identity.
+#if (!defined(_UAPI_LINUX_IN_H) && !defined(_LINUX_IN_H)) || !__UAPI_DEF_IP_MREQ
+
 struct ip_mreq {
   struct in_addr imr_multiaddr;
   struct in_addr imr_interface;
 };
+
+#ifdef __linux__
+#undef __UAPI_DEF_IP_MREQ
+#define __UAPI_DEF_IP_MREQ 0
+#endif
+#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_IP_MREQ_H

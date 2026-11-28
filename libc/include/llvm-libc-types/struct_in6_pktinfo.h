@@ -12,9 +12,18 @@
 
 #include "struct_in6_addr.h"
 
+// Coordinate with Linux UAPI without claiming another libc identity.
+#if (!defined(_UAPI_IPV6_H) && !defined(_IPV6_H)) || !__UAPI_DEF_IN6_PKTINFO
+
 struct in6_pktinfo {
   struct in6_addr ipi6_addr;
   unsigned int ipi6_ifindex;
 };
+
+#ifdef __linux__
+#undef __UAPI_DEF_IN6_PKTINFO
+#define __UAPI_DEF_IN6_PKTINFO 0
+#endif
+#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_IN6_PKTINFO_H

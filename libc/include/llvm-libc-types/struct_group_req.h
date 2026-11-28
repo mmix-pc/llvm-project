@@ -17,10 +17,19 @@
 #include "../llvm-libc-macros/stdint-macros.h"
 #include "struct_sockaddr_storage.h"
 
+// Coordinate with Linux UAPI without claiming another libc identity.
+#if (!defined(_UAPI_LINUX_IN_H) && !defined(_LINUX_IN_H)) || !__UAPI_DEF_IP_MREQ
+
 struct group_req {
   uint32_t gr_interface;
   // NB: Architecture-specific padding.
   struct sockaddr_storage gr_group;
 };
+
+#ifdef __linux__
+#undef __UAPI_DEF_IP_MREQ
+#define __UAPI_DEF_IP_MREQ 0
+#endif
+#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_GROUP_REQ_H

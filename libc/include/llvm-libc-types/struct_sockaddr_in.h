@@ -19,6 +19,10 @@
 #include "sa_family_t.h"
 #include "struct_in_addr.h"
 
+// Coordinate with Linux UAPI without claiming another libc identity.
+#if (!defined(_UAPI_LINUX_IN_H) && !defined(_LINUX_IN_H)) ||                   \
+    !__UAPI_DEF_SOCKADDR_IN
+
 struct __attribute__((may_alias)) sockaddr_in {
   sa_family_t sin_family; /* AF_INET */
   in_port_t sin_port;
@@ -29,5 +33,11 @@ struct __attribute__((may_alias)) sockaddr_in {
   // non-private name.
   char sin_zero[8];
 };
+
+#ifdef __linux__
+#undef __UAPI_DEF_SOCKADDR_IN
+#define __UAPI_DEF_SOCKADDR_IN 0
+#endif
+#endif
 
 #endif // LLVM_LIBC_TYPES_STRUCT_SOCKADDR_IN_H

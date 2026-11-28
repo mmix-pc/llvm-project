@@ -1,4 +1,5 @@
-//===-- POSIX and XSI limits -----------------------------------------------===//
+//===-- POSIX and XSI limits
+//-----------------------------------------------===//
 //
 // Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 // See https://llvm.org/LICENSE.txt for license information.
@@ -98,6 +99,11 @@
 #endif
 #ifndef WORD_BIT
 #define WORD_BIT (__SIZEOF_INT__ * __CHAR_BIT__)
+#endif
+
+#if defined(__linux__) && !defined(PIPE_BUF)
+// Linux UAPI atomic pipe-write bound; independent of page size/capacity.
+#define PIPE_BUF 4096
 #endif
 
 // Catalog identifier/text representation limits do not advertise catalog or

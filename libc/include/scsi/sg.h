@@ -45,4 +45,15 @@ typedef struct sg_io_hdr {
 #define SG_DXFER_TO_FROM_DEV (-4)
 #define SG_GET_VERSION_NUM 0x2282
 #define SG_IO 0x2285
+
+#define SG_FLAG_DIRECT_IO 1
+#define SG_FLAG_LUN_INHIBIT 2
+#define SG_FLAG_NO_DXFER 0x10000
+#define SG_INFO_OK_MASK 0x1
+#define SG_INFO_OK 0x0
+#define SG_INFO_CHECK 0x1
+#define SG_INFO_DIRECT_IO_MASK 0x6
+#define SG_INFO_INDIRECT_IO 0x0
+#define SG_INFO_DIRECT_IO 0x2
+#define SG_INFO_MIXED_IO 0x4
 #endif

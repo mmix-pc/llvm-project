@@ -57,7 +57,8 @@
 #define NSIG _NSIG
 #endif
 
-#if !defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_POSIX2024_OR_DEFAULT)
+#if !defined(__LIBC_EXPLICIT_NAMESPACE) ||                                     \
+    defined(__LIBC_USE_POSIX2024_OR_DEFAULT)
 #define SIGWINCH 28
 // Includes the terminating NUL for signal names and realtime offsets.
 #define SIG2STR_MAX 32
@@ -118,6 +119,7 @@
 #define ILL_PRVREG 6 // Privileged register
 #define ILL_COPROC 7 // Coprocessor error
 #define ILL_BADSTK 8 // Internal stack error
+#define ILL_BADIADDR 9
 
 // SIGFPE si_codes
 #define FPE_INTDIV 1 // Integer divide by zero
@@ -128,19 +130,39 @@
 #define FPE_FLTRES 6 // Floating-point inexact result
 #define FPE_FLTINV 7 // Invalid floating-point operation
 #define FPE_FLTSUB 8 // Subscript out of range
+#define FPE_FLTUNK 14
+#define FPE_CONDTRAP 15
 
 // SIGSEGV si_codes
 #define SEGV_MAPERR 1 // Address not mapped to object
 #define SEGV_ACCERR 2 // Invalid permissions for mapped object
+#define SEGV_BNDERR 3
+#define SEGV_PKUERR 4
+#define SEGV_ACCADI 5
+#define SEGV_ADIDERR 6
+#define SEGV_ADIPERR 7
+#define SEGV_MTEAERR 8
+#define SEGV_MTESERR 9
+#define SEGV_CPERR 10
 
 // SIGBUS si_codes
 #define BUS_ADRALN 1 // Invalid address alignment
 #define BUS_ADRERR 2 // Non-existent physical address
 #define BUS_OBJERR 3 // Object-specific hardware error
+#define BUS_MCEERR_AR 4
+#define BUS_MCEERR_AO 5
 
 // SIGTRAP si_codes
 #define TRAP_BRKPT 1 // Process breakpoint
 #define TRAP_TRACE 2 // Process trace trap
+#define TRAP_BRANCH 3
+#define TRAP_HWBKPT 4
+#define TRAP_UNK 5
+#define TRAP_PERF 6
+
+// SIGSYS si_codes
+#define SYS_SECCOMP 1
+#define SYS_USER_DISPATCH 2
 
 // SIGCHLD si_codes
 #define CLD_EXITED 1    // child has exited
@@ -159,13 +181,13 @@
 #define POLL_HUP 6 // Device disconnected
 
 // Other si_codes.
-#define SI_USER 0       // Sent by kill()
-#define SI_QUEUE (-1)   // Sent by sigqueue()
-#define SI_TIMER (-2)   // Expiration of a timer set by timer_settime()
-#define SI_ASYNCIO (-4) // Completion of an synchronous I/O request
-#define SI_MESGQ (-3)   // Arrival of a message on an empty message queue
-#define SI_SIGIO (-5)   // Queued SIGIO, on older versions of Linux
-#define SI_TKILL (-6)   // Sent by tkill or tgkill
+#define SI_USER 0        // Sent by kill()
+#define SI_QUEUE (-1)    // Sent by sigqueue()
+#define SI_TIMER (-2)    // Expiration of a timer set by timer_settime()
+#define SI_ASYNCIO (-4)  // Completion of an synchronous I/O request
+#define SI_MESGQ (-3)    // Arrival of a message on an empty message queue
+#define SI_SIGIO (-5)    // Queued SIGIO, on older versions of Linux
+#define SI_TKILL (-6)    // Sent by tkill or tgkill
 #define SI_ASYNCNL (-60) // Async name lookup completion
 #define SI_KERNEL 128    // Sent by the kernel
 
