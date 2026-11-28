@@ -1657,6 +1657,9 @@ add_header(scsi_scsi PUBLIC HDR scsi/scsi.h)
 add_header_macro(sys_signalfd ../libc/include/sys/signalfd.yaml sys/signalfd.h
   DEPENDS .llvm_libc_common_h .llvm-libc-macros.sys_signalfd_macros .llvm-libc-types.sigset_t .llvm-libc-types.struct_signalfd_siginfo)
 
+add_header_macro(sys_eventfd ../libc/include/sys/eventfd.yaml sys/eventfd.h
+  DEPENDS .llvm_libc_common_h .llvm-libc-macros.sys_eventfd_macros .llvm-libc-types.eventfd_t)
+
 add_header_macro(sys_timerfd ../libc/include/sys/timerfd.yaml sys/timerfd.h
   DEPENDS .llvm_libc_common_h .llvm-libc-macros.sys_timerfd_macros .llvm-libc-macros.time_macros .llvm-libc-types.clockid_t .llvm-libc-types.struct_itimerspec)
 

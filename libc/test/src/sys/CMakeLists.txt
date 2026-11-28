@@ -28,3 +28,5 @@ add_subdirectory(sysinfo)
 add_subdirectory(xattr)
 
 add_subdirectory(quota)
+
+add_subdirectory(eventfd)

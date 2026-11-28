@@ -873,4 +873,6 @@ add_header(struct_dqblk HDR struct_dqblk.h)
 
 add_header(struct_dqinfo HDR struct_dqinfo.h)
 
+add_type_header(eventfd_t HDR eventfd_t.h)
+
 add_header(struct_group_filter HDR struct_group_filter.h DEPENDS .struct_sockaddr_storage libc.include.llvm-libc-macros.stdint_macros)

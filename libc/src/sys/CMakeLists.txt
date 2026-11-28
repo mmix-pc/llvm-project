@@ -38,3 +38,5 @@ add_subdirectory(signalfd)
 add_subdirectory(timerfd)
 
 add_subdirectory(quota)
+
+add_subdirectory(eventfd)

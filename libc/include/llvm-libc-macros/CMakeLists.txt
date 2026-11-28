@@ -630,3 +630,5 @@ add_macro_header(sys_signalfd_macros HDR sys-signalfd-macros.h DEPENDS .fcntl_ma
 add_macro_header(sys_timerfd_macros HDR sys-timerfd-macros.h DEPENDS .fcntl_macros)
 
 add_macro_header(sys_quota_macros HDR sys-quota-macros.h)
+
+add_macro_header(sys_eventfd_macros HDR sys-eventfd-macros.h DEPENDS .fcntl_macros)

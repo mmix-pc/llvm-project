@@ -1540,3 +1540,6 @@ add_header(struct_statx HDR struct_statx.h
 
 add_header(struct_file_handle HDR struct_file_handle.h
   DEPENDS libc.include.llvm-libc-types.struct_file_handle)
+
+add_proxy_header_library(eventfd_t HDRS eventfd_t.h
+  FULL_BUILD_DEPENDS libc.include.llvm-libc-types.eventfd_t)
