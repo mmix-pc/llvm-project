@@ -1266,3 +1266,30 @@ add_libc_test(daemon_test SUITE libc_unistd_unittests
     libc.src.unistd.getsid libc.src.sys.wait.waitpid libc.src.errno.errno
     libc.src.__support.OSUtil.linux.syscall_wrappers.open
     libc.src.__support.OSUtil.linux.syscall_wrappers.close)
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(descriptor_range_test SUITE libc_unistd_unittests
+    SRCS descriptor_range_test.cpp
+    DEPENDS libc.src.unistd.close_range libc.src.unistd.closefrom
+      libc.src.unistd.getdtablesize libc.src.sys.resource.getrlimit
+      libc.src.__support.OSUtil.osutil libc.src.errno.errno
+      libc.hdr.fcntl_macros libc.hdr.sys_resource_macros libc.include.sys_syscall)
+  add_libc_test(descriptor_failure_test SUITE libc_unistd_unittests
+    SRCS descriptor_failure_test.cpp
+      ${LIBC_SOURCE_DIR}/src/unistd/linux/getdtablesize.cpp
+      ${LIBC_SOURCE_DIR}/src/unistd/linux/closefrom.cpp
+    DEPENDS libc.hdr.sys_resource_macros libc.hdr.types.struct_rlimit
+      libc.hdr.errno_macros libc.src.__support.common libc.src.errno.errno
+      libc.hdr.func.abort)
+endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_libc_test(extended_io_test SUITE libc_unistd_unittests
+    SRCS extended_io_test.cpp
+    DEPENDS libc.src.sys.uio.preadv libc.src.sys.uio.pwritev
+      libc.src.sys.uio.preadv2 libc.src.sys.uio.pwritev2
+      libc.src.unistd.copy_file_range libc.src.fcntl.splice libc.src.fcntl.tee
+      libc.src.fcntl.vmsplice libc.src.fcntl.fallocate
+      libc.src.__support.OSUtil.osutil libc.src.errno.errno
+      libc.hdr.fcntl_macros libc.include.sys_syscall)
+endif()

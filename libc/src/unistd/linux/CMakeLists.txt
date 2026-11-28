@@ -1206,3 +1206,21 @@ add_entrypoint_object(setusershell SRCS setusershell.cpp HDRS ../setusershell.h 
 add_entrypoint_object(endusershell SRCS endusershell.cpp HDRS ../endusershell.h DEPENDS .usershell_internal)
 
 add_entrypoint_object(acct SRCS acct.cpp HDRS ../acct.h DEPENDS libc.include.sys_syscall libc.src.__support.OSUtil.osutil libc.src.errno.errno)
+
+add_entrypoint_object(close_range SRCS close_range.cpp HDRS ../close_range.h DEPENDS libc.include.sys_syscall libc.src.__support.OSUtil.osutil libc.src.errno.errno libc.src.__support.common)
+
+add_entrypoint_object(closefrom SRCS closefrom.cpp HDRS ../closefrom.h DEPENDS libc.src.unistd.close_range libc.hdr.func.abort libc.src.__support.common)
+
+add_entrypoint_object(getdtablesize SRCS getdtablesize.cpp HDRS ../getdtablesize.h DEPENDS libc.hdr.errno_macros libc.hdr.sys_resource_macros libc.hdr.types.struct_rlimit libc.src.sys.resource.getrlimit libc.src.errno.errno libc.src.__support.common)
+
+set(copy_file_range_source copy_file_range.cpp)
+if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+  include(${LIBC_SOURCE_DIR}/config/linux/mmix/CancellationPoints.cmake)
+  mmix_select_cancellation_points(copy_file_range)
+endif()
+add_entrypoint_object(copy_file_range SRCS ${copy_file_range_source} HDRS ../copy_file_range.h
+  DEPENDS libc.hdr.types.ssize_t libc.hdr.types.size_t libc.hdr.types.off_t
+    libc.hdr.types.struct_iovec libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil libc.src.__support.common libc.src.errno.errno
+    ${mmix_cancellation_dependency}
+  COMPILE_OPTIONS ${mmix_cancellation_options})

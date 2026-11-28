@@ -2,6 +2,10 @@ header: unistd.h
 standards:
   - posix
 macros:
+  - macro_name: CLOSE_RANGE_UNSHARE
+    macro_header: unistd-macros.h
+  - macro_name: CLOSE_RANGE_CLOEXEC
+    macro_header: unistd-macros.h
   - macro_name: 'NULL'
     macro_header: null-macro.h
   - macro_name: O_CLOEXEC
@@ -778,3 +782,33 @@ functions:
     return_type: int
     arguments:
       - type: const char *
+  - name: close_range
+    standards:
+      - gnu
+    return_type: int
+    arguments:
+      - type: unsigned int
+      - type: unsigned int
+      - type: int
+  - name: closefrom
+    standards:
+      - gnu
+    return_type: void
+    arguments:
+      - type: int
+  - name: getdtablesize
+    standards:
+      - gnu
+    return_type: int
+    arguments: []
+  - name: copy_file_range
+    noexcept: false
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: int
+      - type: off_t *
+      - type: int
+      - type: off_t *
+      - type: size_t
+      - type: unsigned int

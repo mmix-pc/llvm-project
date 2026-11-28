@@ -65,4 +65,11 @@ extern FILE *stderr;
 #define SEEK_END 2
 #endif
 
+#if defined(__linux__) &&                                                      \
+    (!defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_GNU))
+#define RENAME_NOREPLACE (1U << 0)
+#define RENAME_EXCHANGE (1U << 1)
+#define RENAME_WHITEOUT (1U << 2)
+#endif
+
 #endif // LLVM_LIBC_MACROS_STDIO_MACROS_H

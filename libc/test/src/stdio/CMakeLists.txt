@@ -1077,3 +1077,19 @@ if(LIBC_TARGET_OS_IS_LINUX)
       libc.src.sys.stat.fstatat libc.src.errno.errno
   )
 endif()
+
+add_libc_test(
+  renameat2_test
+  SUITE libc_stdio_unittests
+  SRCS renameat2_test.cpp
+  DEPENDS
+    libc.src.stdio.renameat2
+    libc.src.fcntl.open
+    libc.src.unistd.read
+    libc.src.unistd.write
+    libc.src.unistd.close
+    libc.src.unistd.unlink
+    libc.hdr.fcntl_macros
+    libc.hdr.stdio_macros
+    libc.src.errno.errno
+)

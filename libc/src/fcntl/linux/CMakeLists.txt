@@ -139,3 +139,36 @@ add_entrypoint_object(
     ${mmix_cancellation_dependency}
   COMPILE_OPTIONS ${mmix_cancellation_options}
 )
+
+set(splice_source splice.cpp)
+set(tee_source tee.cpp)
+set(vmsplice_source vmsplice.cpp)
+set(fallocate_source fallocate.cpp)
+if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+  include(${LIBC_SOURCE_DIR}/config/linux/mmix/CancellationPoints.cmake)
+  mmix_select_cancellation_points(splice tee vmsplice fallocate)
+endif()
+add_entrypoint_object(splice SRCS ${splice_source} HDRS ../splice.h
+  DEPENDS libc.hdr.types.ssize_t libc.hdr.types.size_t libc.hdr.types.off_t
+    libc.hdr.types.struct_iovec libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil libc.src.__support.common libc.src.errno.errno
+    ${mmix_cancellation_dependency}
+  COMPILE_OPTIONS ${mmix_cancellation_options})
+add_entrypoint_object(tee SRCS ${tee_source} HDRS ../tee.h
+  DEPENDS libc.hdr.types.ssize_t libc.hdr.types.size_t libc.hdr.types.off_t
+    libc.hdr.types.struct_iovec libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil libc.src.__support.common libc.src.errno.errno
+    ${mmix_cancellation_dependency}
+  COMPILE_OPTIONS ${mmix_cancellation_options})
+add_entrypoint_object(vmsplice SRCS ${vmsplice_source} HDRS ../vmsplice.h
+  DEPENDS libc.hdr.types.ssize_t libc.hdr.types.size_t libc.hdr.types.off_t
+    libc.hdr.types.struct_iovec libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil libc.src.__support.common libc.src.errno.errno
+    ${mmix_cancellation_dependency}
+  COMPILE_OPTIONS ${mmix_cancellation_options})
+add_entrypoint_object(fallocate SRCS ${fallocate_source} HDRS ../fallocate.h
+  DEPENDS libc.hdr.types.ssize_t libc.hdr.types.size_t libc.hdr.types.off_t
+    libc.hdr.types.struct_iovec libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil libc.src.__support.common libc.src.errno.errno
+    ${mmix_cancellation_dependency}
+  COMPILE_OPTIONS ${mmix_cancellation_options})

@@ -208,3 +208,14 @@ add_entrypoint_object(
     libc.src.__support.common
     libc.src.__support.libc_errno
 )
+
+add_entrypoint_object(
+  renameat2
+  SRCS renameat2.cpp
+  HDRS ../renameat2.h
+  DEPENDS
+    libc.hdr.errno_macros
+    libc.include.sys_syscall
+    libc.src.__support.OSUtil.osutil
+    libc.src.errno.errno
+)

@@ -376,3 +376,7 @@ if(LIBC_TARGET_OS_IS_LINUX)
     DEPENDS .linux.renameat
   )
 endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_entrypoint_object(renameat2 ALIAS DEPENDS .linux.renameat2)
+endif()

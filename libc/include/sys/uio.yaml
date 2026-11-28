@@ -1,7 +1,27 @@
 header: sys/uio.h
 standards:
   - posix
+macros:
+  - macro_name: RWF_HIPRI
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_DSYNC
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_SYNC
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_NOWAIT
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_APPEND
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_NOAPPEND
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_ATOMIC
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_DONTCACHE
+    macro_header: sys-uio-macros.h
+  - macro_name: RWF_NOSIGNAL
+    macro_header: sys-uio-macros.h
 types:
+  - type_name: off_t
   - type_name: size_t
   - type_name: struct_iovec
   - type_name: ssize_t
@@ -23,4 +43,42 @@ functions:
     arguments:
       - type: int
       - type: const struct iovec *
+      - type: int
+  - name: preadv
+    noexcept: false
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: int
+      - type: const struct iovec *
+      - type: int
+      - type: off_t
+  - name: pwritev
+    noexcept: false
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: int
+      - type: const struct iovec *
+      - type: int
+      - type: off_t
+  - name: preadv2
+    noexcept: false
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: int
+      - type: const struct iovec *
+      - type: int
+      - type: off_t
+      - type: int
+  - name: pwritev2
+    noexcept: false
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: int
+      - type: const struct iovec *
+      - type: int
+      - type: off_t
       - type: int

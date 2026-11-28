@@ -138,6 +138,7 @@ add_header_macro(
     .llvm-libc-types.off_t
     .llvm_libc_common_h
     .llvm-libc-types.struct_file_handle
+    .llvm-libc-types.struct_iovec
 )
 
 add_header_macro(
@@ -1370,6 +1371,8 @@ add_header_macro(
     .llvm-libc-types.struct_iovec
     .llvm-libc-types.size_t
     .llvm-libc-types.ssize_t
+    .llvm-libc-types.off_t
+    .llvm-libc-macros.sys_uio_macros
 )
 
 add_header_macro(

@@ -14,6 +14,11 @@
 #ifndef __LLVM_LIBC_MACROS_LINUX_UNISTD_MACROS_H
 #define __LLVM_LIBC_MACROS_LINUX_UNISTD_MACROS_H
 
+#if !defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_GNU)
+#define CLOSE_RANGE_UNSHARE (1U << 1)
+#define CLOSE_RANGE_CLOEXEC (1U << 2)
+#endif
+
 // Values for mode argument to the access(...) function.
 #define F_OK 0
 #define X_OK 1

@@ -40,3 +40,10 @@ add_proxy_header_library(
   FULL_BUILD_DEPENDS
     libc.include.stdlib
 )
+
+add_proxy_header_library(
+  abort
+  HDRS abort.h
+  DEPENDS libc.hdr.stdlib_overlay
+  FULL_BUILD_DEPENDS libc.include.stdlib libc.src.stdlib.abort
+)
