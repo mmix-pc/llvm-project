@@ -13,11 +13,14 @@ endif()
 set(LIBC_MMIX_BUILD_FILE_METADATA ON)
 include(${SOURCE}/libc/config/linux/mmix/FileMetadata.cmake)
 list(LENGTH TARGET_LIBC_ENTRYPOINTS count)
-if(NOT count EQUAL 5)
+if(NOT count EQUAL 8)
   message(FATAL_ERROR "unexpected metadata provider selection")
 endif()
 foreach(entry libc.src.sys.stat.utimensat libc.src.sys.sysmacros.major
-              libc.src.sys.sysmacros.minor libc.src.sys.sysmacros.makedev)
+              libc.src.sys.sysmacros.minor libc.src.sys.sysmacros.makedev
+              libc.src.sys.sysmacros.gnu_dev_major
+              libc.src.sys.sysmacros.gnu_dev_minor
+              libc.src.sys.sysmacros.gnu_dev_makedev)
   if(NOT entry IN_LIST TARGET_LIBC_ENTRYPOINTS)
     message(FATAL_ERROR "missing metadata provider: ${entry}")
   endif()

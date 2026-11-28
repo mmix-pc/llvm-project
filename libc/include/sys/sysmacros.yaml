@@ -24,3 +24,16 @@ functions:
     arguments:
       - type: unsigned int
       - type: unsigned int
+  - name: gnu_dev_major
+    return_type: unsigned int
+    arguments:
+      - type: dev_t
+  - name: gnu_dev_minor
+    return_type: unsigned int
+    arguments:
+      - type: dev_t
+  - name: gnu_dev_makedev
+    return_type: dev_t
+    arguments:
+      - type: unsigned int
+      - type: unsigned int

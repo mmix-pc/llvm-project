@@ -393,19 +393,24 @@ class HeaderFile:
             self.emit_guard(content, current_guard, function.guard)
             current_guard = function.guard
             exception_spec = " __NOEXCEPT" if function.noexcept else ""
+            declaration = str(function)
+            if any(m.name == function.public_name for m in self.macros):
+                # Function-like macros must not rewrite the real declaration.
+                declaration = declaration.replace(function.public_name + "(",
+                                                  "(" + function.public_name + ")(", 1)
             if function.public_name != function.name:
                 label = f' __asm__("{function.name}")'
                 # C++ exception specifications precede the asm label; C's
                 # nothrow attribute follows it for GCC compatibility.
                 content.extend([
                     "#ifdef __cplusplus",
-                    str(function) + exception_spec + label + ";",
+                    declaration + exception_spec + label + ";",
                     "#else",
-                    str(function) + label + exception_spec + ";",
+                    declaration + label + exception_spec + ";",
                     "#endif",
                 ])
             else:
-                content.append(str(function) + exception_spec + ";")
+                content.append(declaration + exception_spec + ";")
             content.append("")
             last_name = function.name_without_underscores()
         self.emit_guard(content, current_guard, None)

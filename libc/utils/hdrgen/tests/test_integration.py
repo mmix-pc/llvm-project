@@ -7,6 +7,14 @@ from pathlib import Path
 
 
 class TestHeaderGenIntegration(unittest.TestCase):
+    def test_device_macros_preserve_function_declarations(self):
+        output = self.output_dir / "sysmacros.h"
+        self.run_script(self.source_dir.parents[2] / "include/sys/sysmacros.yaml", output)
+        content = output.read_text()
+        for name in ("major", "minor", "makedev"):
+            self.assertIn("(" + name + ")(", content)
+            self.assertIn("gnu_dev_" + name + "(", content)
+
     def test_context_terminal_unwind_declarations(self):
         libc = self.source_dir.parents[2]
         for target, source in (
