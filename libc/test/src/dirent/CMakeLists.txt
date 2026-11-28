@@ -108,3 +108,15 @@ add_libc_test(
     libc.hdr.types.DIR
     libc.hdr.types.struct_dirent
 )
+
+add_libc_test(
+  directory64_test
+  FULL_BUILD_ONLY
+  SUITE libc_dirent_unittests
+  SRCS directory64_test.cpp
+  DEPENDS
+    libc.src.dirent.getdents64 libc.src.dirent.opendir libc.src.dirent.closedir
+    libc.src.dirent.readdir64 libc.src.dirent.scandir64 libc.src.dirent.alphasort64
+    libc.src.fcntl.open libc.src.unistd.close libc.src.errno.errno
+    libc.hdr.func.free
+)

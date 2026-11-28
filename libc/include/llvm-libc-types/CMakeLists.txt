@@ -876,3 +876,7 @@ add_header(struct_dqinfo HDR struct_dqinfo.h)
 add_type_header(eventfd_t HDR eventfd_t.h)
 
 add_header(struct_group_filter HDR struct_group_filter.h DEPENDS .struct_sockaddr_storage libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_dirent64 HDR struct_dirent64.h DEPENDS .struct_dirent)
+add_header(__dirent64_filter_t HDR __dirent64_filter_t.h DEPENDS .struct_dirent64)
+add_header(__dirent64_compare_t HDR __dirent64_compare_t.h DEPENDS .struct_dirent64)

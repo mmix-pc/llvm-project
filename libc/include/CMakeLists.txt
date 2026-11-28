@@ -122,6 +122,9 @@ add_header_macro(
     .llvm-libc-types.size_t
     .llvm-libc-types.ssize_t
     .llvm-libc-macros.dirent_macros
+    .llvm-libc-types.struct_dirent64
+    .llvm-libc-types.__dirent64_filter_t
+    .llvm-libc-types.__dirent64_compare_t
 )
 
 add_header_macro(

@@ -1543,3 +1543,5 @@ add_header(struct_file_handle HDR struct_file_handle.h
 
 add_proxy_header_library(eventfd_t HDRS eventfd_t.h
   FULL_BUILD_DEPENDS libc.include.llvm-libc-types.eventfd_t)
+
+add_proxy_header_library(struct_dirent64 HDRS struct_dirent64.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_dirent64)

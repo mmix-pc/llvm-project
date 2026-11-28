@@ -142,3 +142,16 @@ if(LIBC_TARGET_OS_IS_LINUX)
       libc.src.errno.errno
   )
 endif()
+
+if(LIBC_TARGET_OS_IS_LINUX)
+  add_entrypoint_object(readdir64 SRCS readdir64.cpp HDRS readdir64.h DEPENDS .readdir libc.hdr.types.struct_dirent64 libc.hdr.types.DIR libc.src.__support.common)
+  add_entrypoint_object(readdir64_r SRCS readdir64_r.cpp HDRS readdir64_r.h DEPENDS .readdir_r libc.hdr.types.struct_dirent64 libc.hdr.types.DIR libc.src.__support.common)
+  add_entrypoint_object(scandir64 SRCS scandir64.cpp HDRS scandir64.h DEPENDS .scandir libc.hdr.types.struct_dirent64 libc.hdr.types.DIR libc.src.__support.common)
+  add_entrypoint_object(scandirat64 SRCS scandirat64.cpp HDRS scandirat64.h DEPENDS .scandirat libc.hdr.types.struct_dirent64 libc.hdr.types.DIR libc.src.__support.common)
+  add_entrypoint_object(alphasort64 SRCS alphasort64.cpp HDRS alphasort64.h DEPENDS .alphasort libc.hdr.types.struct_dirent64 libc.hdr.types.DIR libc.src.__support.common)
+  add_entrypoint_object(versionsort64 SRCS versionsort64.cpp HDRS versionsort64.h DEPENDS .versionsort libc.hdr.types.struct_dirent64 libc.hdr.types.DIR libc.src.__support.common)
+  add_entrypoint_object(getdents64 SRCS linux/getdents64.cpp HDRS getdents64.h
+    DEPENDS libc.hdr.types.struct_dirent64 libc.hdr.types.size_t libc.hdr.types.ssize_t
+      libc.src.__support.CPP.limits libc.src.__support.OSUtil.osutil
+      libc.src.__support.common libc.src.errno.errno libc.include.sys_syscall)
+endif()
