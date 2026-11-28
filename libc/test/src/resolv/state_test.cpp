@@ -13,7 +13,9 @@
 using namespace LIBC_NAMESPACE;
 namespace {
 struct ConfigFile {
-  const char *path = libc_make_test_file_path("resolver-config");
+  // Retain the owning CString returned by the default test framework.
+  decltype(libc_make_test_file_path("resolver-config")) path =
+      libc_make_test_file_path("resolver-config");
   ~ConfigFile() { LIBC_NAMESPACE::remove(path); }
   bool write(const char *text) {
     auto f = openfile(path, "w");
