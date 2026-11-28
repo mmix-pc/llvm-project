@@ -1,11 +1,26 @@
-Bounded DNS packet interfaces
-============================
+Resolver state, transport and packet interfaces
+==============================================
 
-These providers construct QUERY packets and parse caller-owned DNS packets.
-They do not perform network name resolution. There is no resolver state,
-configuration-file access, search-domain processing, cache, ``res_init``,
-``_res``, ``res_query``, or extension of ``getaddrinfo`` here. The entrypoints
-belong in libc.a and libc.so; no separate libresolv is required.
+These providers construct QUERY packets, parse caller-owned DNS packets and
+perform bounded UDP/TCP queries. Legacy entrypoints use a per-thread default
+state also shared with high-level address lookup; explicit ``res_n*`` objects
+are caller-owned and must be serialized by the caller. The state layout is an
+LLVM libc ABI, not a glibc binary layout. The entrypoints belong in libc.a and
+libc.so; no separate libresolv is required.
+
+Default queries snapshot current configuration unless an application override
+or RES_NORELOAD pins the state. Explicit states retain their initialized
+configuration. Explicit initialization resets overrides transactionally;
+failure retains old state but fails the requesting operation instead of
+silently using stale configuration. Query sockets and buffers are owned by
+individual invocations and released on success, failure and cancellation.
+There is no shared live-socket cache. Closing a state retains its configuration
+and does not free the caller's storage.
+
+Query/search/querydomain/send entrypoints may unwind through C++ callers on
+platforms with cancellation-aware transport. Packet construction, state access,
+initialization and close do not introduce cancellation points. DNSSEC options
+request protocol data; they do not implement cryptographic verification.
 
 The wire algorithms implement RFC 1035 sections 3.1, 4.1, and 5.1. Query
 entropy uses the Linux ``linux_syscalls::getrandom`` wrapper.
@@ -31,9 +46,11 @@ Contracts
   and ``-1`` for sequential access within the requested section. Changing
   section with ``-1`` starts at record zero. Exhaustion returns ENODEV.
 * ``res_mkquery`` accepts QUERY only, class/type values in 0..65535, and null
-  data/newrr with zero datalen. It emits QDCOUNT=1, RD=1, all other counts/flags
-  zero, and an uncompressed question. It accepts root and absolute names,
-  including presentation escapes. Unsupported inputs fail with EINVAL;
+  data/newrr with zero datalen. It emits QDCOUNT=1 and an uncompressed question.
+  RD follows the selected state's recursion option; configured EDNS0/DNSSEC
+  options add the selected OPT record and request bits. It accepts root and
+  absolute names, including presentation escapes. Unsupported inputs fail with
+  EINVAL;
   insufficient buffers and oversized names fail with EMSGSIZE.
 * The query ID comes only from OS randomness. Short reads and EINTR are retried;
   other errors are reported in errno and zero progress is EIO. There is no
@@ -44,8 +61,9 @@ Contracts
 Integration and tests
 ---------------------
 
-The source and test CMake files define the providers and tests. Build integration
-requires source/test subdirectories, public header/type/macro/proxy targets,
+The source and test CMake files define the providers and tests. Build
+integration requires source/test subdirectories, public
+header/type/macro/proxy targets,
 target header and entrypoint lists, and libc archive/shared-library inclusion.
 The ns_rr type and resolv macros depend on arpa-nameser-macros.h. Linux query
 construction depends on the internal getrandom syscall-wrapper target.
