@@ -9,6 +9,7 @@
 #include "src/grp/stream.h"
 #include "hdr/func/realloc.h"
 #include "hdr/stdio_macros.h"
+#include "src/__support/File/account_stream.h"
 #include "src/__support/char_vector.h"
 #include "src/string/memory_utils/inline_memcpy.h"
 
@@ -47,77 +48,8 @@ int close_enumeration() {
 int read_entry(File *file, struct group *entry, char *buffer, size_t size,
                struct group **result,
                internal::AccountBuffer<struct group> *storage) {
-  if (!result)
-    return EINVAL;
-  *result = nullptr;
-  if (!file || !entry || (!storage && !buffer))
-    return EINVAL;
-  if (!storage && !size)
-    return ERANGE;
-  struct ErrnoGuard {
-    int saved = libc_errno;
-    ~ErrnoGuard() { libc_errno = saved; }
-  } errno_guard;
-  File::FileLock lock(file);
-  for (;;) {
-    auto start = file->tell();
-    auto retry_error = [&](int error) {
-      // Pipes remain readable, but only seekable streams can retry a record.
-      if (start)
-        file->seek(start.value(), SEEK_SET);
-      return error;
-    };
-    CharVector line;
-    bool eof = false, embedded_null = false;
-    size_t members = 1;
-    for (;;) {
-      char ch;
-      auto read = file->read_unlocked(&ch, 1);
-      if (read.has_error())
-        return read.error;
-      if (!read.value) {
-        eof = true;
-        break;
-      }
-      if (ch == '\n')
-        break;
-      embedded_null |= ch == '\0';
-      members += ch == ',';
-      if (!line.append(ch))
-        return retry_error(ENOMEM);
-    }
-    if (!line.length() && eof)
-      return ENOENT;
-    if (!line.length() || line.c_str()[0] == '#' || embedded_null)
-      continue;
-    size_t length = line.length() + 1;
-    if (storage) {
-      // Reserve the aligned member vector before parsing mutates separators.
-      size_t available = (static_cast<size_t>(-1) - length) / sizeof(char *);
-      if (available < 2 || members > available - 2)
-        return retry_error(ENOMEM);
-      size_t required = length + (members + 2) * sizeof(char *);
-      if (storage->size < required) {
-        void *allocation = ::realloc(storage->buffer, required);
-        if (!allocation)
-          return retry_error(ENOMEM);
-        storage->buffer = static_cast<char *>(allocation);
-        storage->size = required;
-      }
-      buffer = storage->buffer;
-      size = storage->size;
-    }
-    if (length > size)
-      return retry_error(ERANGE);
-    inline_memcpy(buffer, line.c_str(), length);
-    int error = parse_group(buffer, length, size, entry);
-    if (error == ERANGE)
-      return retry_error(error);
-    if (error)
-      continue;
-    *result = entry;
-    return 0;
-  }
+  return internal::read_account_stream(file, entry, buffer, size, result,
+                                       storage, parse_group, true);
 }
 
 struct group *read_shared(File *file) {

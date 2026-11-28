@@ -29,3 +29,13 @@ add_entrypoint_object(
   HDRS getspnam.h
   DEPENDS .lookup .getspnam_r libc.src.__support.common
 )
+
+add_object_library(stream SRCS stream.cpp HDRS stream.h
+  DEPENDS .lookup libc.hdr.types.struct_spwd libc.src.__support.File.account_stream)
+foreach(name fgetspent fgetspent_r)
+  add_entrypoint_object(${name} SRCS ${name}.cpp HDRS ${name}.h
+    DEPENDS .stream libc.hdr.types.FILE libc.hdr.types.size_t libc.src.__support.common)
+endforeach()
+add_entrypoint_object(putspent SRCS putspent.cpp HDRS putspent.h
+  DEPENDS libc.hdr.types.FILE libc.hdr.types.struct_spwd
+    libc.src.__support.File.account_output libc.src.__support.common)

@@ -1748,6 +1748,9 @@ endif()
 
 if(LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
   list(APPEND TARGET_LIBC_ENTRYPOINTS
+    libc.src.pwd.fgetpwent libc.src.pwd.fgetpwent_r libc.src.pwd.putpwent
+    libc.src.shadow.fgetspent libc.src.shadow.fgetspent_r libc.src.shadow.putspent)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS
     libc.src.grp.setgrent libc.src.grp.getgrent libc.src.grp.getgrent_r
     libc.src.grp.fgetgrent libc.src.grp.fgetgrent_r libc.src.grp.putgrent
     libc.src.grp.getgrouplist libc.src.grp.setgroups)

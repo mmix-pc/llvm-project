@@ -113,3 +113,10 @@ add_object_library(
   DEPENDS
     ${target_dir}
 )
+
+add_header_library(account_stream HDRS account_stream.h
+  DEPENDS .account_database libc.hdr.stdio_macros libc.src.__support.char_vector
+    libc.src.string.memory_utils.inline_memcpy)
+add_header_library(account_output HDRS account_output.h
+  DEPENDS .file libc.src.__support.char_vector libc.src.__support.integer_to_string
+    libc.src.__support.libc_errno libc.hdr.errno_macros)

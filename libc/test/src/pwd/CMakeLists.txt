@@ -120,3 +120,14 @@ add_libc_test(
     libc.src.string.memory_utils.inline_memcpy
     libc.src.string.string_utils
 )
+
+add_libc_test(account_stream_test SUITE libc_pwd_unittests
+  SRCS account_stream_test.cpp
+  DEPENDS libc.src.pwd.fgetpwent libc.src.pwd.fgetpwent_r libc.src.pwd.putpwent
+    libc.src.shadow.fgetspent libc.src.shadow.fgetspent_r libc.src.shadow.putspent
+    libc.src.__support.File.file libc.src.__support.libc_errno libc.src.stdio.remove)
+
+add_libc_test(account_stream_failure_test SUITE libc_pwd_unittests
+  SRCS account_stream_failure_test.cpp
+  DEPENDS libc.src.__support.File.account_stream libc.src.__support.File.account_output
+    libc.hdr.func.malloc libc.hdr.func.realloc)

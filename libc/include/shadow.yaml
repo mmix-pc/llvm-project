@@ -2,6 +2,7 @@ header: shadow.h
 standards:
   - gnu
 types:
+  - type_name: FILE
   - type_name: struct_spwd
   - type_name: size_t
 functions:
@@ -19,3 +20,26 @@ functions:
       - type: char *__restrict
       - type: size_t
       - type: struct spwd **__restrict
+  - name: fgetspent
+    noexcept: false
+    standards: [gnu]
+    return_type: struct spwd *
+    arguments:
+      - type: FILE *
+  - name: fgetspent_r
+    noexcept: false
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: FILE *
+      - type: struct spwd *
+      - type: char *
+      - type: size_t
+      - type: struct spwd **
+  - name: putspent
+    noexcept: false
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: const struct spwd *
+      - type: FILE *

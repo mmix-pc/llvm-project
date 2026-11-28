@@ -44,7 +44,7 @@ add_object_library(
   stream
   SRCS stream.cpp
   HDRS stream.h
-  DEPENDS .lookup libc.hdr.func.free libc.hdr.func.realloc
+  DEPENDS .lookup libc.src.__support.File.account_stream libc.hdr.func.free libc.hdr.func.realloc
     libc.hdr.stdio_macros libc.src.__support.char_vector
     libc.src.string.memory_utils.inline_memcpy
 )
@@ -68,7 +68,7 @@ add_entrypoint_object(
 add_header_library(
   supplementary_groups
   HDRS supplementary_groups.h
-  DEPENDS .lookup libc.hdr.func.free libc.hdr.func.realloc
+  DEPENDS .lookup libc.src.__support.File.account_stream libc.hdr.func.free libc.hdr.func.realloc
     libc.src.__support.libc_errno
 )
 

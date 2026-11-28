@@ -114,3 +114,13 @@ add_header_library(
     libc.src.__support.macros.attributes
     libc.src.__support.macros.config
 )
+
+add_object_library(stream SRCS stream.cpp HDRS stream.h
+  DEPENDS .pwd_utils libc.hdr.types.struct_passwd libc.src.__support.File.account_stream)
+foreach(name fgetpwent fgetpwent_r)
+  add_entrypoint_object(${name} SRCS ${name}.cpp HDRS ${name}.h
+    DEPENDS .stream libc.hdr.types.FILE libc.hdr.types.size_t libc.src.__support.common)
+endforeach()
+add_entrypoint_object(putpwent SRCS putpwent.cpp HDRS putpwent.h
+  DEPENDS libc.hdr.types.FILE libc.hdr.types.struct_passwd
+    libc.src.__support.File.account_output libc.src.__support.common)

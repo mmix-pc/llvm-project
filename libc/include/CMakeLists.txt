@@ -750,6 +750,7 @@ add_header_macro(
     .llvm-libc-types.uid_t
     .llvm-libc-types.gid_t
     .llvm_libc_common_h
+    .llvm-libc-types.FILE
 )
 
 if(LIBC_TARGET_ARCHITECTURE STREQUAL "x86_64" OR
@@ -1485,7 +1486,7 @@ add_header_macro(
 file(MAKE_DIRECTORY ${LIBC_INCLUDE_DIR}/arpa)
 
 add_header_macro(shadow ../libc/include/shadow.yaml shadow.h
-  DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_spwd .llvm-libc-types.size_t)
+  DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_spwd .llvm-libc-types.size_t .llvm-libc-types.FILE)
 add_header_macro(utmp ../libc/include/utmp.yaml utmp.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_utmp
     .llvm-libc-macros.utmp_macros)

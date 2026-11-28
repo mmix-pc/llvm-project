@@ -2,6 +2,7 @@ header: pwd.h
 standards:
   - posix
 types:
+  - type_name: FILE
   - type_name: struct_passwd
   - type_name: gid_t
   - type_name: uid_t
@@ -63,3 +64,26 @@ functions:
       - posix
     return_type: void
     arguments: []
+  - name: fgetpwent
+    noexcept: false
+    standards: [gnu]
+    return_type: struct passwd *
+    arguments:
+      - type: FILE *
+  - name: fgetpwent_r
+    noexcept: false
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: FILE *
+      - type: struct passwd *
+      - type: char *
+      - type: size_t
+      - type: struct passwd **
+  - name: putpwent
+    noexcept: false
+    standards: [gnu]
+    return_type: int
+    arguments:
+      - type: const struct passwd *
+      - type: FILE *
