@@ -88,6 +88,9 @@ grp.h:
     setgroups: __LIBC_USE_DEFAULT
 pwd.h:
   functions:
+    fgetpwent: __LIBC_USE_DEFAULT
+    fgetpwent_r: __LIBC_USE_DEFAULT
+    putpwent: __LIBC_USE_DEFAULT
     getpwnam_r: __LIBC_USE_POSIX1995
     getpwuid_r: __LIBC_USE_POSIX1995
     getpwent: __LIBC_USE_XOPEN_OR_DEFAULT
@@ -95,6 +98,7 @@ pwd.h:
     endpwent: __LIBC_USE_XOPEN_OR_DEFAULT
 time.h:
   types:
+    struct_timex: __LIBC_USE_GNU
     clockid_t: __LIBC_USE_POSIX1993
     errno_t: __LIBC_USE_ANNEX_K
     locale_t: __LIBC_USE_POSIX2008
@@ -111,6 +115,7 @@ time.h:
     daylight: __LIBC_USE_XOPEN_OR_DEFAULT
     timezone: __LIBC_USE_XOPEN_OR_DEFAULT
   functions:
+    clock_adjtime: __LIBC_USE_GNU
     asctime_r: __LIBC_USE_POSIX_LEGACY
     ctime_r: __LIBC_USE_POSIX_LEGACY
     clock_getres: __LIBC_USE_POSIX1993
@@ -135,6 +140,7 @@ sys/time.h:
   types:
     struct_timezone: __LIBC_USE_DEFAULT
   functions:
+    adjtime: __LIBC_USE_DEFAULT
     settimeofday: __LIBC_USE_DEFAULT
 sys/wait.h:
   types:
@@ -144,6 +150,8 @@ sys/wait.h:
     wait4: __LIBC_USE_DEFAULT
 unistd.h:
   macros:
+    CLOSE_RANGE_UNSHARE: __LIBC_USE_GNU
+    CLOSE_RANGE_CLOEXEC: __LIBC_USE_GNU
     POSIX_CLOSE_RESTART: __LIBC_USE_POSIX2024
     _PC_FALLOC: __LIBC_USE_POSIX2024
     _PC_TEXTDOMAIN_MAX: __LIBC_USE_POSIX2024
@@ -152,10 +160,23 @@ unistd.h:
     SEEK_DATA: __LIBC_USE_POSIX2024
     SEEK_HOLE: __LIBC_USE_POSIX2024
   types:
+    off64_t: __LIBC_USE_LARGEFILE64
     useconds_t: __LIBC_USE_LEGACY_EXTENSIONS
   objects:
     environ: __LIBC_USE_DEFAULT
   functions:
+    ftruncate64: __LIBC_USE_LARGEFILE64
+    lockf64: __LIBC_USE_LARGEFILE64
+    lseek64: __LIBC_USE_LARGEFILE64
+    pread64: __LIBC_USE_LARGEFILE64
+    pwrite64: __LIBC_USE_LARGEFILE64
+    truncate64: __LIBC_USE_LARGEFILE64
+    copy_file_range: __LIBC_USE_GNU
+    execvpe: __LIBC_USE_GNU
+    close_range: __LIBC_USE_GNU
+    closefrom: __LIBC_USE_DEFAULT
+    getdtablesize: __LIBC_USE_DEFAULT
+    get_current_dir_name: __LIBC_USE_GNU
     getusershell: __LIBC_USE_DEFAULT
     setusershell: __LIBC_USE_DEFAULT
     endusershell: __LIBC_USE_DEFAULT
@@ -195,6 +216,9 @@ unistd.h:
     vfork: __LIBC_USE_BSD_LEGACY
 dirent.h:
   types:
+    struct_dirent64: __LIBC_USE_LARGEFILE64
+    __dirent64_filter_t: __LIBC_USE_LARGEFILE64
+    __dirent64_compare_t: __LIBC_USE_LARGEFILE64
     struct_posix_dent: __LIBC_USE_POSIX2024
   functions:
     alphasort: __LIBC_USE_POSIX2008_OR_DEFAULT
@@ -207,12 +231,30 @@ dirent.h:
     posix_getdents: __LIBC_USE_POSIX2024
     scandirat: __LIBC_USE_GNU
     versionsort: __LIBC_USE_GNU
+    getdents64: __LIBC_USE_GNU
+    readdir64: __LIBC_USE_LARGEFILE64
+    readdir64_r: __LIBC_USE_LARGEFILE64
+    scandir64: __LIBC_USE_LARGEFILE64
+    scandirat64: __LIBC_USE_GNU
+    alphasort64: __LIBC_USE_LARGEFILE64
+    versionsort64: __LIBC_USE_GNU
 fcntl.h:
   types:
+    off64_t: __LIBC_USE_LARGEFILE64
     struct_file_handle: __LIBC_USE_GNU
     struct_f_owner_ex: __LIBC_USE_POSIX2024
     struct_flock64: __LIBC_USE_GNU
   functions:
+    creat64: __LIBC_USE_LARGEFILE64
+    open64: __LIBC_USE_LARGEFILE64
+    openat64: __LIBC_USE_LARGEFILE64
+    fallocate64: __LIBC_USE_GNU
+    posix_fadvise64: __LIBC_USE_LARGEFILE64
+    posix_fallocate64: __LIBC_USE_LARGEFILE64
+    splice: __LIBC_USE_GNU
+    tee: __LIBC_USE_GNU
+    vmsplice: __LIBC_USE_GNU
+    fallocate: __LIBC_USE_GNU
     readahead: __LIBC_USE_GNU
     name_to_handle_at: __LIBC_USE_GNU
     open_by_handle_at: __LIBC_USE_GNU
@@ -220,9 +262,15 @@ fcntl.h:
     posix_fadvise: __LIBC_USE_POSIX2001
     posix_fallocate: __LIBC_USE_POSIX2001
 ftw.h:
+  types:
+    __ftw64_func_t: __LIBC_USE_LARGEFILE64
+    __nftw64_func_t: __LIBC_USE_LARGEFILE64
+    struct_stat64: __LIBC_USE_LARGEFILE64
   macros:
     FTW_XDEV: __LIBC_USE_POSIX2024
   functions:
+    ftw64: __LIBC_USE_LARGEFILE64
+    nftw64: __LIBC_USE_LARGEFILE64
     ftw: __LIBC_USE_LEGACY_EXTENSIONS
 poll.h:
   types:
@@ -250,9 +298,14 @@ sys/select.h:
     pselect: __LIBC_USE_POSIX2001
 sys/stat.h:
   types:
+    struct_stat64: __LIBC_USE_LARGEFILE64
     struct_statx: __LIBC_USE_GNU
     struct_timeval: __LIBC_USE_DEFAULT
   functions:
+    stat64: __LIBC_USE_LARGEFILE64
+    fstat64: __LIBC_USE_LARGEFILE64
+    fstatat64: __LIBC_USE_LARGEFILE64
+    lstat64: __LIBC_USE_LARGEFILE64
     statx: __LIBC_USE_GNU
     fchmodat: __LIBC_USE_POSIX2008
     fstatat: __LIBC_USE_POSIX2008
@@ -264,13 +317,16 @@ sys/stat.h:
     utimensat: __LIBC_USE_POSIX2008
 sys/types.h:
   types:
+    blkcnt64_t: __LIBC_USE_LARGEFILE64
+    fsblkcnt64_t: __LIBC_USE_LARGEFILE64
+    fsfilcnt64_t: __LIBC_USE_LARGEFILE64
     quad_t: __LIBC_USE_DEFAULT
     u_quad_t: __LIBC_USE_DEFAULT
     u_int64_t: __LIBC_USE_DEFAULT
     caddr_t: __LIBC_USE_DEFAULT
-    ino64_t: __LIBC_USE_GNU
+    ino64_t: __LIBC_USE_LARGEFILE64
     loff_t: __LIBC_USE_DEFAULT
-    off64_t: __LIBC_USE_GNU
+    off64_t: __LIBC_USE_LARGEFILE64
     u_char: __LIBC_USE_DEFAULT
     u_int: __LIBC_USE_DEFAULT
     u_long: __LIBC_USE_DEFAULT
@@ -466,10 +522,22 @@ search.h:
     tdestroy: __LIBC_USE_GNU
 stdio.h:
   types:
+    fpos64_t: __LIBC_USE_LARGEFILE64
+    off64_t: __LIBC_USE_LARGEFILE64
     off_t: __LIBC_USE_POSIX
     ssize_t: __LIBC_USE_POSIX
     cookie_io_functions_t: __LIBC_USE_GNU
   functions:
+    fgetpos64: __LIBC_USE_LARGEFILE64
+    fopen64: __LIBC_USE_LARGEFILE64
+    freopen64: __LIBC_USE_LARGEFILE64
+    fseeko64: __LIBC_USE_LARGEFILE64
+    fsetpos64: __LIBC_USE_LARGEFILE64
+    ftello64: __LIBC_USE_LARGEFILE64
+    tmpfile64: __LIBC_USE_LARGEFILE64
+    renameat2: __LIBC_USE_GNU
+    setlinebuf: __LIBC_USE_DEFAULT
+    setbuffer: __LIBC_USE_DEFAULT
     asprintf: __LIBC_USE_POSIX2024
     ctermid: __LIBC_USE_POSIX
     clearerr_unlocked: __LIBC_USE_GNU
@@ -662,3 +730,57 @@ sys/shm.h:
 sys/msg.h:
   types:
     struct_msginfo: __LIBC_USE_DEFAULT
+sys/resource.h:
+  macros:
+    RLIM64_INFINITY: __LIBC_USE_LARGEFILE64
+  types:
+    rlim64_t: __LIBC_USE_LARGEFILE64
+    struct_rlimit64: __LIBC_USE_LARGEFILE64
+    pid_t: __LIBC_USE_GNU
+  functions:
+    getrlimit64: __LIBC_USE_LARGEFILE64
+    setrlimit64: __LIBC_USE_LARGEFILE64
+    prlimit64: __LIBC_USE_GNU
+    prlimit: __LIBC_USE_GNU
+sys/timex.h:
+  types:
+    clockid_t: __LIBC_USE_GNU
+  functions:
+    clock_adjtime: __LIBC_USE_GNU
+
+sys/uio.h:
+  types:
+    off64_t: __LIBC_USE_LARGEFILE64
+  functions:
+    preadv64: __LIBC_USE_LARGEFILE64
+    pwritev64: __LIBC_USE_LARGEFILE64
+    preadv64v2: __LIBC_USE_GNU
+    pwritev64v2: __LIBC_USE_GNU
+    preadv: __LIBC_USE_DEFAULT
+    pwritev: __LIBC_USE_DEFAULT
+    preadv2: __LIBC_USE_GNU
+    pwritev2: __LIBC_USE_GNU
+
+shadow.h:
+  functions:
+    fgetspent_r: __LIBC_USE_DEFAULT
+
+sys/sendfile.h:
+  functions:
+    sendfile64: __LIBC_USE_LARGEFILE64
+  types:
+    off64_t: __LIBC_USE_LARGEFILE64
+
+sys/statfs.h:
+  functions:
+    statfs64: __LIBC_USE_LARGEFILE64
+    fstatfs64: __LIBC_USE_LARGEFILE64
+  types:
+    struct_statfs64: __LIBC_USE_LARGEFILE64
+
+sys/statvfs.h:
+  functions:
+    statvfs64: __LIBC_USE_LARGEFILE64
+    fstatvfs64: __LIBC_USE_LARGEFILE64
+  types:
+    struct_statvfs64: __LIBC_USE_LARGEFILE64

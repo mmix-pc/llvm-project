@@ -6,7 +6,8 @@
 cmake_minimum_required(VERSION 3.20)
 set(directory_functions opendir fdopendir readdir closedir dirfd
     rewinddir seekdir telldir readdir_r scandir alphasort scandirat
-    versionsort posix_getdents)
+    versionsort posix_getdents getdents64 readdir64 readdir64_r
+    scandir64 scandirat64 alphasort64 versionsort64)
 include(${LIBC_SOURCE}/config/linux/mmix/entrypoints.txt)
 foreach(name IN LISTS directory_functions)
   if("libc.src.dirent.${name}" IN_LIST TARGET_LIBC_ENTRYPOINTS)

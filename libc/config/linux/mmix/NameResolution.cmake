@@ -54,3 +54,23 @@ list(APPEND TARGET_LIBC_ENTRYPOINTS
 )
 
 include(${CMAKE_CURRENT_LIST_DIR}/ResolverLinkerScripts.cmake)
+
+list(APPEND TARGET_LIBC_ENTRYPOINTS
+  libc.src.resolv.__res_state
+  libc.src.resolv.res_init
+  libc.src.resolv.res_ninit
+  libc.src.resolv.res_close
+  libc.src.resolv.res_nclose
+)
+
+list(APPEND TARGET_LIBC_ENTRYPOINTS
+  libc.src.resolv.res_query
+  libc.src.resolv.res_nquery
+  libc.src.resolv.res_search
+  libc.src.resolv.res_nsearch
+  libc.src.resolv.res_querydomain
+  libc.src.resolv.res_nquerydomain
+  libc.src.resolv.res_send
+  libc.src.resolv.res_nsend
+  libc.src.resolv.res_nmkquery
+)

@@ -23,7 +23,10 @@ foreach(name setutxent getutxent endutxent getutxid getutxline pututxline utmpxn
     message(FATAL_ERROR "missing accounting provider ${name}")
   endif()
 endforeach()
-foreach(name res_mkquery dn_expand dn_skipname ns_get16 ns_get32 ns_initparse
+foreach(name __res_state res_init res_ninit res_close res_nclose
+             res_query res_nquery res_search res_nsearch
+             res_querydomain res_nquerydomain res_send res_nsend res_nmkquery
+             res_mkquery dn_expand dn_skipname ns_get16 ns_get32 ns_initparse
              ns_parserr ns_skiprr ns_name_uncompress)
   if(NOT libc.src.resolv.${name} IN_LIST TARGET_LIBC_ENTRYPOINTS)
     message(FATAL_ERROR "missing packet provider ${name}")

@@ -11,6 +11,9 @@ set(MMIX_ACCOUNT_LOOKUP_ENTRYPOINTS
   libc.src.pwd.getpwnam_r
   libc.src.pwd.getpwuid_r
   libc.src.pwd.getpwnam
+  libc.src.pwd.fgetpwent
+  libc.src.pwd.fgetpwent_r
+  libc.src.pwd.putpwent
   libc.src.pwd.getpwuid
   libc.src.pwd.setpwent
   libc.src.pwd.getpwent
@@ -28,6 +31,9 @@ set(MMIX_ACCOUNT_LOOKUP_ENTRYPOINTS
   libc.src.grp.putgrent
   libc.src.grp.getgrouplist
   libc.src.shadow.getspnam
+  libc.src.shadow.fgetspent
+  libc.src.shadow.fgetspent_r
+  libc.src.shadow.putspent
   libc.src.shadow.getspnam_r
 )
 foreach(entry IN LISTS MMIX_ACCOUNT_LOOKUP_ENTRYPOINTS)

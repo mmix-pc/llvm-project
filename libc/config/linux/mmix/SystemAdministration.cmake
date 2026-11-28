@@ -11,6 +11,8 @@ if(LIBC_MMIX_BUILD_SYSTEM_ADMINISTRATION)
     libc.src.unistd.acct
     libc.src.sys.klog.klogctl
     libc.src.sys.timex.adjtimex
+    libc.src.time.clock_adjtime
+    libc.src.sys.time.adjtime
     libc.src.sys.timex.ntp_adjtime
     libc.src.unistd.vhangup
     libc.src.unistd.sethostname

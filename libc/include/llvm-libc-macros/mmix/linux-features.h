@@ -17,6 +17,9 @@
 #define __LIBC_USE_LINUX_EXTENSIONS 1
 #endif
 #define __LIBC_EXPLICIT_NAMESPACE 1
+#if defined(_GNU_SOURCE) || defined(_LARGEFILE64_SOURCE)
+#define __LIBC_USE_LARGEFILE64 1
+#endif
 #if defined(__STDC_WANT_LIB_EXT1__) && __STDC_WANT_LIB_EXT1__ == 1
 #define __LIBC_USE_ANNEX_K 1
 #endif

@@ -20,6 +20,7 @@ set(MMIX_PROCESS_ENTRYPOINTS
   libc.src.unistd.getdomainname
   libc.src.unistd.gethostname
   libc.src.sys.resource.getrlimit
+  libc.src.sys.resource.prlimit
   libc.src.sys.resource.setrlimit
   libc.src.sys.resource.getrusage
   libc.src.sys.wait.waitpid

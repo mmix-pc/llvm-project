@@ -45,6 +45,8 @@ set(MMIX_STDIO_ENTRYPOINTS
   libc.src.stdio.rewind
   libc.src.stdio.setbuf
   libc.src.stdio.setvbuf
+  libc.src.stdio.setlinebuf
+  libc.src.stdio.setbuffer
   libc.src.stdio.fgetc
   libc.src.stdio.fgets
   libc.src.stdio.fputc
