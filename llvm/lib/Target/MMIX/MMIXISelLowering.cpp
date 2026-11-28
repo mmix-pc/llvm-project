@@ -775,7 +775,8 @@ MMIXTargetLowering::MMIXTargetLowering(const TargetMachine &TM,
   setOperationAction(ISD::SELECT_CC, MVT::f64, Expand);
 
   static constexpr unsigned FloatingLibcallOperations[] = {
-      ISD::FREM, ISD::FMA, ISD::FROUND, ISD::FNEARBYINT};
+      ISD::FREM, ISD::FMA, ISD::FROUND, ISD::FNEARBYINT,
+      ISD::FPOW, ISD::FSIN, ISD::FCOS};
   for (unsigned Opcode : FloatingLibcallOperations)
     setOperationAction(Opcode, {MVT::f32, MVT::f64}, LibCall);
 
