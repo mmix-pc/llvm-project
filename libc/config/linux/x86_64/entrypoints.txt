@@ -2039,6 +2039,26 @@ if("libc.src.ftw.nftw" IN_LIST TARGET_LIBC_ENTRYPOINTS)
   list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.ftw.nftw64)
 endif()
 endif()
+
+if(LLVM_LIBC_ENABLE_EXPERIMENTAL_ENTRYPOINTS)
+
+list(APPEND TARGET_LIBC_ENTRYPOINTS
+  libc.src.resolv.res_query
+  libc.src.resolv.res_nquery
+  libc.src.resolv.res_search
+  libc.src.resolv.res_nsearch
+  libc.src.resolv.res_querydomain
+  libc.src.resolv.res_nquerydomain
+  libc.src.resolv.res_send
+  libc.src.resolv.res_nsend
+  libc.src.resolv.res_nmkquery
+  libc.src.resolv.__res_state
+  libc.src.resolv.res_init
+  libc.src.resolv.res_ninit
+  libc.src.resolv.res_close
+  libc.src.resolv.res_nclose
+)
+endif()
 set(TARGET_LLVMLIBC_ENTRYPOINTS
   ${TARGET_LIBC_ENTRYPOINTS}
   ${TARGET_LIBM_ENTRYPOINTS}

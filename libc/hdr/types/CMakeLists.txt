@@ -1565,3 +1565,5 @@ add_proxy_header_library(rlim64_t HDRS rlim64_t.h FULL_BUILD_DEPENDS libc.includ
 add_proxy_header_library(fpos64_t HDRS fpos64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.fpos64_t)
 
 add_proxy_header_library(off64_t HDRS off64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.off64_t)
+
+add_proxy_header_library(res_state HDRS res_state.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.res_state)

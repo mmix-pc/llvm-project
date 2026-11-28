@@ -9,6 +9,7 @@
 #ifndef LLVM_LIBC_SRC_NETDB_LINUX_MMIX_LEGACY_HOSTS_H
 #define LLVM_LIBC_SRC_NETDB_LINUX_MMIX_LEGACY_HOSTS_H
 #include "src/__support/net/address.h"
+#include "src/__support/net/host_error.h"
 #include "src/netdb/freeaddrinfo.h"
 #include "src/netdb/getnameinfo.h"
 #include "src/netdb/linux/mmix/resolver.h"
@@ -16,7 +17,7 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix::legacy_hosts {
 using namespace resolver;
-inline thread_local int host_error;
+using ::LIBC_NAMESPACE::internal_netdb::host_error;
 // These legacy interfaces return shared storage, invalidated by the next
 // lookup. Callers requiring concurrent results must use getaddrinfo/nameinfo.
 inline void *storage;

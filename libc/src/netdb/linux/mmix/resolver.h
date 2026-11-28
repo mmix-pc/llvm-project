@@ -8,6 +8,7 @@
 //===----------------------------------------------------------------------===//
 #ifndef LLVM_LIBC_SRC_NETDB_LINUX_MMIX_RESOLVER_H
 #define LLVM_LIBC_SRC_NETDB_LINUX_MMIX_RESOLVER_H
+#include "src/resolv/config.h"
 #include "hdr/func/malloc.h"
 #include "hdr/netdb_macros.h"
 #include "hdr/types/struct_sockaddr_in.h"
@@ -97,18 +98,9 @@ struct Answers {
     return true;
   }
 };
-struct Server {
-  sockaddr_storage address{};
-  unsigned size = 0;
-};
-struct Config {
-  Server servers[3];
-  unsigned server_count = 0;
-  char search[6][256] = {};
-  unsigned search_count = 0;
-  unsigned ndots = 1, timeout = 5, attempts = 2;
-};
-int read_config(Config &config, const char *path = "/etc/resolv.conf");
+using ::LIBC_NAMESPACE::resolver::Server;
+using ::LIBC_NAMESPACE::resolver::Config;
+using ::LIBC_NAMESPACE::resolver::read_config;
 // A decoded wire name has at most 253 non-root presentation bytes. Compression
 // traversal is bounded by the packet size, including chains containing cycles.
 bool decode_name(const unsigned char *packet, size_t size, size_t &offset,
@@ -118,7 +110,8 @@ size_t make_query(const char *name, unsigned type, uint16_t id,
 // Zero is a complete positive, NONAME a definite negative. A CNAME without
 // terminal data is returned in canonical for another bounded query.
 int parse_answer(const unsigned char *packet, size_t size, const char *name,
-                 unsigned type, uint16_t id, Answers &answer, bool &alias);
+                 unsigned type, uint16_t id, Answers &answer, bool &alias,
+                 bool ignore_truncation = false);
 int dns_lookup(const char *name, bool ipv4, bool ipv6, Answers &answers,
                bool v4_fallback = false);
 int dns_reverse(const char *name, char output[256], bool *no_data = nullptr);

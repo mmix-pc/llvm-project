@@ -46,6 +46,8 @@
 #define NI_NUMERICSCOPE 0x100
 #endif
 
+#define NETDB_INTERNAL (-1)
+#define NETDB_SUCCESS 0
 #define HOST_NOT_FOUND 1
 #define TRY_AGAIN 2
 #define NO_RECOVERY 3

@@ -99,86 +99,7 @@ static bool domain(char out[256], const char *s) {
   out[n] = 0;
   return true;
 }
-static bool setting(const char *s, const char *key, unsigned low, unsigned high,
-                    unsigned &result) {
-  while (*key && *key == *s) {
-    ++key;
-    ++s;
-  }
-  if (*key || *s++ != ':')
-    return false;
-  if (!*s)
-    return false;
-  unsigned value = 0;
-  for (; *s; s++) {
-    if (*s < '0' || *s > '9')
-      return false;
-    unsigned d = static_cast<unsigned>(*s - '0');
-    if (value <= high)
-      value = value * 10 + d;
-  }
-  result = value < low ? low : value > high ? high : value;
-  return true;
-}
-int read_config(Config &config, const char *path) {
-  File file(path);
-  while (file.next()) {
-    char **t = file.tokens;
-    if (netdb::equal(t[0], "nameserver")) {
-      Server candidate{};
-      auto *v4 = reinterpret_cast<sockaddr_in *>(&candidate.address);
-      auto *v6 = reinterpret_cast<sockaddr_in6 *>(&candidate.address);
-      if (LIBC_NAMESPACE::inet_pton(AF_INET, t[1], &v4->sin_addr) == 1) {
-        v4->sin_family = AF_INET;
-        v4->sin_port = Endian::to_big_endian(uint16_t(53));
-        candidate.size = sizeof(*v4);
-      } else if (LIBC_NAMESPACE::inet_pton(AF_INET6, t[1], &v6->sin6_addr) ==
-                 1) {
-        v6->sin6_family = AF_INET6;
-        v6->sin6_port = Endian::to_big_endian(uint16_t(53));
-        candidate.size = sizeof(*v6);
-      } else
-        continue;
-      bool duplicate = false;
-      for (unsigned i = 0; i < config.server_count; i++)
-        if (candidate.size == config.servers[i].size &&
-            bytes_equal(&candidate.address, &config.servers[i].address,
-                        candidate.size))
-          duplicate = true;
-      if (!duplicate && config.server_count < 3)
-        config.servers[config.server_count++] = candidate;
-    } else if (netdb::equal(t[0], "search") || netdb::equal(t[0], "domain")) {
-      char selected[6][256] = {};
-      unsigned count = 0;
-      size_t end = netdb::equal(t[0], "domain") ? 2 : file.count;
-      for (size_t i = 1; i < end && count < 6; i++) {
-        char name[256];
-        if (!domain(name, t[i]))
-          continue;
-        bool duplicate = false;
-        for (unsigned j = 0; j < count; j++)
-          if (same(selected[j], name))
-            duplicate = true;
-        if (!duplicate)
-          copy(selected[count++], 256, name);
-      }
-      if (count) {
-        config.search_count = count;
-        for (unsigned i = 0; i < count; i++)
-          copy(config.search[i], 256, selected[i]);
-      }
-    } else if (netdb::equal(t[0], "options")) {
-      for (size_t i = 1; i < file.count; i++) {
-        setting(t[i], "ndots", 0, 15, config.ndots);
-        setting(t[i], "timeout", 1, 30, config.timeout);
-        setting(t[i], "attempts", 1, 5, config.attempts);
-      }
-    }
-  }
-  if (file.error)
-    return file.error == ENOMEM ? EAI_MEMORY : EAI_SYSTEM;
-  return config.server_count ? 0 : EAI_FAIL;
-}
+
 struct Record {
   size_t offset, data, end;
   unsigned type, klass;
@@ -200,7 +121,7 @@ static bool record(const unsigned char *p, size_t size, size_t &at, Record &r,
   return true;
 }
 int parse_answer(const unsigned char *p, size_t size, const char *name,
-                 unsigned type, uint16_t id, Answers &answer, bool &alias) {
+                 unsigned type, uint16_t id, Answers &answer, bool &alias, bool ignore_truncation) {
   alias = false;
   answer.no_data = false;
   if (size < 12)
@@ -214,7 +135,7 @@ int parse_answer(const unsigned char *p, size_t size, const char *name,
   if (!domain(normalized, name) || !same(question, normalized) ||
       word(p + at) != type || word(p + at + 2) != 1)
     return EAI_AGAIN;
-  if (p[2] & 2)
+  if ((p[2] & 2) && !ignore_truncation)
     return EAI_AGAIN;
   at += 4;
   size_t begin = at;

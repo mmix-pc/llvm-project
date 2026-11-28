@@ -1516,7 +1516,7 @@ add_header_macro(arpa_nameser ../libc/include/arpa/nameser.yaml arpa/nameser.h
     .llvm-libc-types.ns_header .llvm-libc-types.ns_msg .llvm-libc-types.ns_opcode
     .llvm-libc-types.ns_rr .llvm-libc-types.ns_sect .llvm-libc-types.ns_type)
 add_header_macro(resolv ../libc/include/resolv.yaml resolv.h
-  DEPENDS .llvm_libc_common_h .arpa_nameser .llvm-libc-macros.resolv_macros)
+  DEPENDS .llvm_libc_common_h .arpa_nameser .llvm-libc-macros.resolv_macros .llvm-libc-types.struct___res_state .llvm-libc-types.res_state)
 
 add_header_macro(
   arpa_inet

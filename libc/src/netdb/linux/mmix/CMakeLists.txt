@@ -1,7 +1,7 @@
 add_header_library(
   databases
   HDRS databases.h
-  DEPENDS
+  DEPENDS libc.src.__support.net.text_database libc.src.__support.net.host_error
     libc.hdr.errno_macros
     libc.hdr.fcntl_macros
     libc.hdr.func.free
@@ -12,7 +12,7 @@ add_header_library(
     libc.hdr.types.struct_protoent
     libc.hdr.types.struct_servent
     libc.src.__support.OSUtil.osutil
-    libc.src.__support.endian_internal
+    libc.src.__support.common
     libc.src.__support.libc_errno
     libc.src.arpa.inet.inet_pton
 )
@@ -153,14 +153,14 @@ add_entrypoint_object(
 add_header_library(
   resolver
   HDRS resolver.h
-  DEPENDS .databases libc.hdr.func.malloc libc.hdr.netdb_macros
+  DEPENDS .databases libc.src.resolv.config libc.hdr.func.malloc libc.hdr.netdb_macros
     libc.hdr.types.struct_sockaddr_storage libc.hdr.types.struct_sockaddr_in
     libc.hdr.types.struct_sockaddr_in6
 )
 add_object_library(
   resolver_sources
   SRCS dns_wire.cpp dns_transport.cpp resolver_local.cpp
-  DEPENDS .resolver libc.hdr.poll_macros libc.hdr.time_macros
+  DEPENDS .resolver libc.src.resolv.state libc.src.resolv.transport libc.hdr.poll_macros libc.hdr.time_macros
     libc.hdr.types.struct_pollfd libc.hdr.types.struct_timespec
 )
 add_entrypoint_object(

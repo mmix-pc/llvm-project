@@ -18,3 +18,9 @@ add_object_library(
     libc.src.__support.str_to_integer
     libc.src.string.memory_utils.inline_memcpy
 )
+
+add_header_library(text_database HDRS text_database.h
+ DEPENDS libc.hdr.errno_macros libc.hdr.fcntl_macros libc.hdr.func.free
+ libc.hdr.func.realloc libc.src.__support.OSUtil.osutil libc.src.__support.libc_errno libc.include.sys_syscall)
+
+add_header_library(host_error HDRS host_error.h DEPENDS libc.src.__support.macros.config)

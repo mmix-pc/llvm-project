@@ -48,5 +48,14 @@ if(LIBC_TARGET_OS STREQUAL "linux")
       libc.src.__support.libc_errno
       libc.src.__support.OSUtil.linux.syscall_wrappers.getrandom
       libc.src.resolv.query
+      libc.src.resolv.client
   )
 endif()
+
+add_libc_test(state_test SUITE libc_resolv_unittests
+ SRCS state_test.cpp
+ DEPENDS libc.src.resolv.state libc.src.__support.File.platform_file libc.src.stdio.remove
+ libc.src.string.memory_utils.inline_memcpy libc.hdr.netdb_macros libc.hdr.errno_macros)
+
+add_libc_test(transport_test SUITE libc_resolv_unittests SRCS transport_test.cpp
+ DEPENDS libc.src.resolv.transport libc.src.resolv.client libc.hdr.netdb_macros)
