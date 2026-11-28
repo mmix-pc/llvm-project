@@ -14,8 +14,8 @@
 #ifndef LLVM_LIBC_TYPES_LINUX_LOFF_T_H
 #define LLVM_LIBC_TYPES_LINUX_LOFF_T_H
 
-#include <asm/posix_types.h>
-
-typedef __kernel_loff_t loff_t;
+// GNU userspace offsets share off64_t's type identity. The kernel typedef
+// may use a different same-width integer type and is not the public alias.
+typedef __INT64_TYPE__ loff_t;
 
 #endif // LLVM_LIBC_TYPES_LINUX_LOFF_T_H
