@@ -142,6 +142,15 @@ void deallocate(void *ptr) {
   deallocate_unlocked(ptr);
 }
 
+size_t usable_size(void *ptr) {
+  if (!ptr)
+    return 0;
+  cpp::lock_guard lock(regions_mutex);
+  Region **link = find_region(ptr);
+  LIBC_ASSERT(link && "allocation does not belong to this heap");
+  return link ? (*link)->heap.allocation_size(ptr) : 0;
+}
+
 void *resize(void *ptr, size_t size) {
   cpp::lock_guard lock(regions_mutex);
   return resize_unlocked(ptr, size);

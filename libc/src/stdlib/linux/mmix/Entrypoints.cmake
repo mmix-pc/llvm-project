@@ -5,7 +5,7 @@ if(LLVM_LIBC_INCLUDE_SCUDO OR NOT LLVM_LIBC_FULL_BUILD)
 endif()
 
 add_subdirectory(linux/mmix)
-foreach(entrypoint malloc free calloc realloc aligned_alloc posix_memalign)
+foreach(entrypoint malloc free calloc realloc aligned_alloc posix_memalign malloc_usable_size)
   add_entrypoint_object(${entrypoint}
     ALIAS
     DEPENDS .linux.mmix.${entrypoint})

@@ -104,7 +104,7 @@ add_object_library(
     libc.src.string.memory_utils.inline_memset
 )
 
-foreach(entrypoint malloc free calloc realloc aligned_alloc posix_memalign)
+foreach(entrypoint malloc free calloc realloc aligned_alloc posix_memalign malloc_usable_size)
   if(entrypoint STREQUAL "posix_memalign")
     set(header posix_memalign.h)
   else()

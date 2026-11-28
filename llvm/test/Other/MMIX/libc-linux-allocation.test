@@ -13,7 +13,7 @@ mapping = root / "mapping"
 resource = subprocess.check_output(["clang", "-print-resource-dir"], text=True).strip()
 sources = [libc / ("src/stdlib/linux/mmix/" + name + ".cpp")
            for name in ("allocator", "malloc", "free", "calloc", "realloc",
-                        "aligned_alloc", "posix_memalign")]
+                        "aligned_alloc", "posix_memalign", "malloc_usable_size")]
 sources += [libc / "src/__support/OSUtil/linux/mmix/heap.cpp",
             libc / "src/__support/freelist.cpp", libc / "src/__support/freetrie.cpp",
             libc / "src/errno/libc_errno.cpp", libc / "src/stdlib/reallocarray.cpp"]
@@ -37,7 +37,7 @@ for opt in ("0", "2"):
     for name in ("pthread_", "__tls_get_addr", "__atomic_", "freelist_heap", "_end"):
         assert name not in undefined, undefined
     defined = subprocess.check_output(["llvm-nm", "--defined-only", str(combined)], text=True)
-    for name in ("malloc", "free", "calloc", "realloc", "reallocarray", "aligned_alloc", "posix_memalign"):
+    for name in ("malloc", "free", "calloc", "realloc", "reallocarray", "aligned_alloc", "posix_memalign", "malloc_usable_size"):
         assert sum(line.split()[-1] == name for line in defined.splitlines() if line.split()) == 1
     elf = subprocess.check_output(["llvm-readobj", "--sections", str(combined)], text=True)
     assert "SHF_TLS" not in elf and ".init_array" not in elf
@@ -81,6 +81,7 @@ if len(sys.argv) == 4:
 
 #--- test.cpp
 #include "src/stdlib/malloc.h"
+#include "src/stdlib/malloc_usable_size.h"
 #include "src/stdlib/free.h"
 #include "src/stdlib/calloc.h"
 #include "src/stdlib/realloc.h"
@@ -156,6 +157,8 @@ int main() {
   allocation_test::mmix::allocator_fork_release();
   libc_errno = 17;
   free(nullptr);
+  if (allocation_test::malloc_usable_size(nullptr) != 0 || int(libc_errno) != 17)
+    return 55;
   if (malloc(0) || int(libc_errno) != 17 || maps || releases)
     return 1;
   auto *a = static_cast<unsigned char *>(malloc(64));
@@ -163,6 +166,8 @@ int main() {
   if (!a || !b || a == b || maps != 1 || int(libc_errno) != 17 ||
       reinterpret_cast<uintptr_t>(a) % alignof(max_align_t))
     return 2;
+  if (allocation_test::malloc_usable_size(a) < 64 || int(libc_errno) != 17)
+    return 56;
   a[0] = 1;
   b[0] = 2;
   free(a);

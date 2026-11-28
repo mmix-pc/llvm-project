@@ -17,6 +17,7 @@ set(TARGET_LIBC_ENTRYPOINTS
     libc.src.unistd._exit
     libc.src.stdlib._Exit
     libc.src.stdlib.malloc
+    libc.src.stdlib.malloc_usable_size
     libc.src.stdlib.free
     libc.src.stdlib.calloc
     libc.src.stdlib.realloc

@@ -42,7 +42,7 @@ endfunction()
 include(${SOURCE}/libc/src/stdlib/linux/mmix/Entrypoints.cmake)
 get_property(aliases GLOBAL PROPERTY aliases)
 list(SORT aliases)
-if(NOT aliases STREQUAL "aligned_alloc;calloc;free;malloc;posix_memalign;realloc")
+if(NOT aliases STREQUAL "aligned_alloc;calloc;free;malloc;malloc_usable_size;posix_memalign;realloc")
   message(FATAL_ERROR "incorrect allocation API set")
 endif()
 
