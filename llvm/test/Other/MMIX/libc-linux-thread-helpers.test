@@ -1,0 +1,26 @@
+# REQUIRES: mmix-registered-target
+# RUN: split-file %s %t
+# RUN: %python %t/check.py %S/../../../../libc
+
+#--- check.py
+from pathlib import Path
+import subprocess
+import sys
+libc = Path(sys.argv[1])
+# Exercise CMake's actual conditional selection instead of matching source text.
+config = libc / "config/linux/mmix/ThreadLifecycle.cmake"
+text = config.read_text().split("set(TARGET_LLVMLIBC_ENTRYPOINTS")[0]
+text = text.replace('include(${CMAKE_CURRENT_LIST_DIR}/RuntimeMode.cmake)', '')
+text = text.replace('mmix_check_runtime_mode()', '')
+script = Path(__file__).with_suffix('.cmake')
+for enabled in ('ON', 'OFF'):
+    script.write_text('set(LIBC_MMIX_BUILD_THREAD_LIFECYCLE ON)\n'
+                     f'set(LIBC_MMIX_BUILD_PTHREAD_SCHEDULING {enabled})\n'
+                     f'set(LIBC_MMIX_BUILD_PTHREAD_CREATION {enabled})\n' + text + '\n'
+                     'message("SELECTED=${TARGET_LIBC_ENTRYPOINTS}")\n')
+    result = subprocess.run(['cmake', '-P', str(script)], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    selected = result.stderr.split('SELECTED=')[1].strip().split(';')
+    for name in ('cpualloc', 'cpufree', 'getcpucount', 'clrcpuset',
+                 'andcpuset', 'orcpuset', 'xorcpuset'):
+        assert (f'libc.src.sched.__sched_{name}' in selected) == (enabled == 'ON')

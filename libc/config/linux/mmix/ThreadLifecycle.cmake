@@ -20,7 +20,9 @@ if(LIBC_MMIX_BUILD_PTHREAD_SCHEDULING)
       sched_getparam sched_getscheduler
       sched_setparam sched_setscheduler sched_rr_get_interval
       sched_setaffinity sched_getaffinity sched_getcpu
-      __sched_setcpuzero __sched_setcpuset __sched_getcpuisset __sched_cpuequal)
+      __sched_setcpuzero __sched_setcpuset __sched_getcpuisset __sched_cpuequal
+      __sched_cpualloc __sched_cpufree __sched_getcpucount __sched_clrcpuset
+      __sched_andcpuset __sched_orcpuset __sched_xorcpuset)
     list(APPEND TARGET_LIBC_ENTRYPOINTS libc.src.sched.${operation})
   endforeach()
   foreach(operation getschedparam setschedparam setschedprio
