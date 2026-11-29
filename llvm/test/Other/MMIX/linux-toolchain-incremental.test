@@ -1,0 +1,2 @@
+# REQUIRES: mmix-registered-target
+# RUN: %python %S/../../../utils/mmix/tests/test_linux_toolchain.py

@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Build an MMIX Linux cross-toolchain into a fresh installation prefix."""
+"""Build or incrementally update a complete MMIX Linux cross-toolchain."""
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +11,12 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import sys
+import time
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import linux_toolchain_state as state
 
 SOURCE = Path(__file__).resolve().parents[3]
 LINUX = "mmix-unknown-linux"
@@ -28,7 +33,8 @@ def output(*argv):
 
 
 class Build:
-    def __init__(self, work, stage, jobs):
+    def __init__(self, work, stage, jobs, session=None):
+        self.session = session
         self.work = work
         self.stage = stage
         self.jobs = str(jobs)
@@ -37,31 +43,109 @@ class Build:
         self.root = stage / "sysroots" / LINUX
 
     def configure(self, directory, project, *flags):
-        run("cmake", "-G", "Ninja", "-S", SOURCE / project, "-B", directory,
-            "-DCMAKE_BUILD_TYPE=Release", *flags)
+        command = ["cmake", "-G", "Ninja", "-S", SOURCE / project, "-B", directory,
+                   "-DCMAKE_BUILD_TYPE=Release", *flags]
+        if self.session is None:
+            run(*command)
+            return
+        tools, providers = {}, {}
+        if directory != self.host:
+            tools = {key: state.digest(self.tools / name) for key, name in
+                     (("compiler", "clang"), ("linker", "ld.lld"),
+                      ("archiver", "llvm-ar"), ("ranlib", "llvm-ranlib"))}
+            # Explicit cross-build providers complement the build's depfiles.
+            for parent in (self.root / 'usr/lib', self.work / 'builtins-linux/lib',
+                           self.work / 'static-libc/libc/lib',
+                           self.work / 'shared-libc/mmix-shared-libc'):
+                for path in sorted(parent.glob('**/*')):
+                    if path.is_file() and not path.is_symlink() and (
+                            path.suffix in ('.a', '.o') or '.so' in path.name):
+                        # Only earlier stages may invalidate a consumer.
+                        if self.provider_input(directory.name, path):
+                            providers[str(path)] = state.record(path)
+        current, required = self.session.configure(directory, command, tools, providers)
+        if required:
+            run(*command)
+            self.session.data['configurations'][directory.name] = current
+            self.session.save()
+        else:
+            print('configure unchanged:', directory.name, flush=True)
+
+    def provider_input(self, name, path):
+        text = str(path)
+        if name.startswith('builtins') or name == 'static-libc':
+            return False
+        if name == 'static-cxx':
+            return '/static-libc/' in text or '/builtins-linux/' in text
+        if name == 'shared-libc':
+            return '/builtins-linux/' in text
+        if name == 'shared-cxx':
+            return '/shared-libc/' in text or '/builtins-linux/' in text
+        if name == 'resident':
+            return ('/shared-libc/' in text or '/builtins-linux/' in text or
+                    path.name.startswith(('libc++', 'libunwind')))
+        return False
 
     def build(self, directory, *targets):
+        log = directory / '.ninja_log'
+        before = state.digest(log) if log.exists() else None
         run("cmake", "--build", directory, "--parallel", self.jobs,
             *(("--target", *targets) if targets else ()))
+        if self.session:
+            after = state.digest(log) if log.exists() else None
+            self.session.changed[directory.name] = before != after
+            self.session.events.append({'stage': directory.name, 'action': 'build',
+                                        'work': before != after})
 
     def install(self, directory, prefix, *components):
-        for component in components:
-            run("cmake", "--install", directory, "--prefix", prefix,
-                "--component", component)
+        for component in components or (None,):
+            if self.session is None:
+                run("cmake", "--install", directory, "--prefix", prefix,
+                    *(("--component", component) if component else ()))
+                continue
+            owner = directory.name + ':' + (component or 'all')
+            # Install rules and header-only inputs can change without any
+            # compiled object changing. Always reconcile the complete export.
+            with tempfile.TemporaryDirectory(dir=self.work, prefix='install-') as temp:
+                # DESTDIR stages the exact native install rules without changing
+                # compiler/sysroot paths or touching the previous installation.
+                run('cmake', '-E', 'env', 'DESTDIR=' + temp, 'cmake', '--install',
+                    directory, '--prefix', prefix,
+                    *(("--component", component) if component else ()))
+                exported = Path(temp) / self.stage.relative_to('/')
+                exported.mkdir(parents=True, exist_ok=True)
+                self.session.install(owner, exported)
+
+    def generated(self, owner, files):
+        if self.session is None:
+            for name, content in files.items():
+                target = self.stage / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            return
+        with tempfile.TemporaryDirectory(dir=self.work, prefix='generated-') as temp:
+            root = Path(temp)
+            for name, content in files.items():
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(content)
+            self.session.install(owner, root)
 
     def host_tools(self):
         self.configure(self.host, "llvm", "-DLLVM_ENABLE_PROJECTS=clang;lld;lldb",
                        "-DLLVM_TARGETS_TO_BUILD=MMIX", "-DLLVM_ENABLE_ASSERTIONS=ON",
                        "-DLLVM_INSTALL_UTILS=ON", "-DLLVM_PARALLEL_LINK_JOBS=1",
+                       "-DLLVM_APPEND_VC_REV=OFF",
                        f"-DLLVM_DEFAULT_TARGET_TRIPLE={LINUX}",
                        f"-DCMAKE_INSTALL_PREFIX={self.stage}")
         self.build(self.host)
-        run("cmake", "--install", self.host)
+        self.install(self.host, self.stage)
 
     def compilers(self, triple):
         flags = ["-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"]
         for language, tool in (("C", "clang"), ("CXX", "clang++"), ("ASM", "clang")):
             flags += [f"-DCMAKE_{language}_COMPILER={self.tools / tool}",
+                      f"-DCMAKE_{language}_COMPILER_ARG1=--no-default-config",
                       f"-DCMAKE_{language}_COMPILER_TARGET={triple}"]
         for name, tool in (("AR", "llvm-ar"), ("RANLIB", "llvm-ranlib"),
                            ("LINKER", "ld.lld"), ("NM", "llvm-nm")):
@@ -122,13 +206,15 @@ class Build:
         self.build(static, "cxx_static", "cxxabi_static", "unwind_static", "cxx_experimental")
         self.install(static, usr, "cxx-headers", "cxxabi-headers", "unwind-headers",
                      "cxx", "cxxabi", "unwind")
-        (usr / "lib/mmix-libc-profile").write_text("mmix-linux-static-pthread-cxx-v1\n")
+        self.generated("profile", {f"sysroots/{LINUX}/usr/lib/mmix-libc-profile":
+                                   b"mmix-linux-static-pthread-cxx-v1\n"})
 
         shared = self.runtime("shared-libc", sdk, headers, "-DLIBC_MMIX_BUILD_SHARED_LIBC=ON",
                               f"-DLIBC_MMIX_SHARED_BUILTINS={builtins}", "-DLIBC_BUILD_LOADER=ON")
         self.build(shared, "mmix_libc_shared", "mmix_dynamic_crt", "libc-loader")
         self.install(shared, usr, "mmix-dynamic-crt")
-        shutil.copyfile(shared / "libc/lib/libresolv.so", usr / "lib/libresolv.so")
+        self.generated("resolv-script", {f"sysroots/{LINUX}/usr/lib/libresolv.so":
+                                         (shared / "libc/lib/libresolv.so").read_bytes()})
         self.install(shared, self.root, "libc-loader")
         full = self.runtime("shared-cxx", caches + "MMIXLinuxShared.cmake",
                             f"-DLIBCXX_MMIX_LINUX_BUILTINS={builtins}",
@@ -143,12 +229,14 @@ class Build:
                                 f"-DLIBCXX_MMIX_LINUX_SHARED_PROVIDER_DIR={usr}/lib")
         self.build(resident, "mmix_resident_runtime")
         self.install(resident, usr, "mmix-shared-libc")
-        (self.tools / (LINUX + ".cfg")).write_text(
-            f"--sysroot=<CFGDIR>/../sysroots/{LINUX}\n-pthread\n")
-        (self.tools / (LINUX + "-unknown.cfg")).write_text(f"@{LINUX}.cfg\n")
+        self.generated("driver-config", {
+            f"bin/{LINUX}.cfg": f"--sysroot=<CFGDIR>/../sysroots/{LINUX}\n-pthread\n".encode(),
+            f"bin/{LINUX}-unknown.cfg": f"@{LINUX}.cfg\n".encode()})
 
 
 def smoke(prefix, work):
+    if not output(prefix / "bin/clang", "-print-target-triple").startswith(LINUX):
+        raise ValueError("unexpected compiler default target")
     c = work / "consumer.c"
     c.write_text("#define _GNU_SOURCE\n#include <sys/syscall.h>\n"
                  "#include <linux/futex.h>\n#include <stdio.h>\n#include <link.h>\n"
@@ -188,80 +276,139 @@ def smoke(prefix, work):
         resource / "lib" / GENERIC / "libclang_rt.builtins.a", "-o", work / "generic.elf")
 
 
-def header_hashes(directory):
-    return {str(p.relative_to(directory)): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(directory.rglob("*.h"))}
+def linux_headers(build, linux, identity):
+    session = build.session
+    if session and session.data.get('linux_headers') == identity and not session.recovering:
+        return
+    # The export build is private; fresh exported files remove deleted UAPI.
+    generated = build.work / 'kernel/usr/include'
+    if generated.exists():
+        shutil.rmtree(generated)
+    with tempfile.TemporaryDirectory(dir=build.work, prefix='uapi-') as temp:
+        root = Path(temp)
+        run('make', '-C', linux, f'O={build.work}/kernel', 'ARCH=mmix',
+            f'INSTALL_HDR_PATH={root}/sysroots/{LINUX}/usr', 'headers_install')
+        session.install('linux-uapi', root)
+    session.data['linux_headers'] = identity
+    session.save()
 
 
-def write_manifest(build, linux, uapi):
-    include = build.root / "usr/include"
-    linux_paths = {include / name for name in uapi}
-    files = {}
-    for root in (build.root, build.stage / "lib/clang"):
-        for path in sorted(root.rglob("*")):
-            if path.is_symlink():
-                record = {"link": os.readlink(path)}
-            elif path.is_file():
-                with path.open("rb") as stream:
-                    digest = hashlib.sha256()
-                    for block in iter(lambda: stream.read(1024 * 1024), b""):
-                        digest.update(block)
-                record = {"sha256": digest.hexdigest()}
-            else:
-                continue
-            record["mode"] = path.lstat().st_mode & 0o7777
-            if path in linux_paths:
-                if record.get("sha256") != uapi[str(path.relative_to(include))]:
-                    raise ValueError(f"Linux UAPI header changed: {path}")
-                record["owner"] = "linux"
-                linux_paths.remove(path)
-            else:
-                record["owner"] = "llvm"
-            files[str(path.relative_to(build.stage))] = record
-    if linux_paths:
-        raise ValueError(f"missing UAPI header: {next(iter(linux_paths))}")
-    metadata = build.stage / "share/mmix"
-    metadata.mkdir(parents=True, exist_ok=True)
-    revisions = {name: output("git", "-C", tree, "rev-parse", "HEAD")
-                 for name, tree in (("llvm", SOURCE), ("linux", linux))}
-    (metadata / "linux-sdk.json").write_text(json.dumps(
-        {"revisions": revisions, "target_files": files}, indent=2) + "\n")
+def validate_paths(work, linux, prefix):
+    if not (linux / 'arch/mmix').is_dir():
+        raise ValueError('supply an MMIX Linux checkout')
+    if prefix.is_symlink():
+        raise ValueError('the destination must not be a symlink')
+    for a, b in ((work, prefix), (work, SOURCE), (work, linux),
+                 (prefix, SOURCE), (prefix, linux)):
+        # Caller-owned build directories under the LLVM checkout are allowed,
+        # but neither source tree may be nested inside an output directory.
+        if a == b or a in b.parents or (b in a.parents and b not in (SOURCE,)):
+            raise ValueError('overlapping source/build/destination paths')
+
+
+def plan(work, linux, prefix, mode, replace):
+    validate_paths(work, linux, prefix)
+    if mode == 'full':
+        if work.exists() and any(work.iterdir()):
+            raise ValueError('full mode requires an empty build directory')
+        result = {'mode': mode, 'reason': 'cold build', 'stages': 'all'}
+    else:
+        session = state.State(work, SOURCE, linux, mode)
+        stages = ['host', 'linux-uapi', 'builtins-generic', 'builtins-linux',
+                  'static-libc', 'static-cxx', 'shared-libc', 'shared-cxx', 'resident']
+        old_inputs = session.data.get('inputs', {})
+        now = {'llvm': state.source_state(SOURCE), 'linux': state.source_state(linux)}
+        tool_change = False
+        clang = session.sdk / 'bin/clang'
+        if clang.is_file():
+            compiler = state.digest(clang)
+            tool_change = any(c['tools'].get('compiler', compiler) != compiler
+                              for c in session.data['configurations'].values())
+        result = {'mode': mode, 'recovery': session.recovering,
+                  'source_identity_changed': old_inputs != now,
+                  'stages': [{'stage': name,
+                              'configure': 'reuse matching flags; Ninja retains CMake regeneration',
+                              'build': 'Ninja incremental' if name == 'host' or not tool_change
+                                       else 'recreate target build for changed compiler',
+                              'install': 'reconcile owned paths; preserve unchanged timestamps'}
+                             for name in stages],
+                  'validation': ['static/dynamic C/C++ O2 and LTO links',
+                                 'Generic resource isolation', 'default target',
+                                 'LLDB startup', 'relocated candidate links'],
+                  'reason': 'Ninja resolves source dependencies; actual tool/provider changes invalidate consumers'}
+    if prefix.exists():
+        if not replace:
+            raise ValueError('prefix exists; use --replace-managed or a new prefix')
+        state.read_install(prefix)
+    result['publication'] = 'replace-managed' if prefix.exists() else 'create'
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("linux-source", "build-dir", "prefix"):
         parser.add_argument("--" + name, required=True, type=Path)
+    parser.add_argument('--mode', choices=('full', 'incremental'), default='full')
+    parser.add_argument('--plan', action='store_true')
+    parser.add_argument('--replace-managed', action='store_true')
+    parser.add_argument('--recover-publication', action='store_true')
     parser.add_argument("-j", "--jobs", type=int, default=4)
     args = parser.parse_args()
-    work, linux, prefix = (p.resolve() for p in (args.build_dir, args.linux_source, args.prefix))
-    if not (linux / "arch/mmix").is_dir() or args.jobs < 1:
-        parser.error("supply an MMIX Linux checkout and a positive job count")
-    if prefix.exists() or work == prefix or prefix in work.parents or work in prefix.parents:
-        parser.error("use a fresh installation prefix separate from the build directory")
+    work, linux = args.build_dir.resolve(), args.linux_source.resolve()
+    prefix = args.prefix.absolute()
+    if args.prefix.is_symlink():
+        parser.error('the destination must not be a symlink')
+    prefix = prefix.resolve()
+    if not 1 <= args.jobs <= 4:
+        parser.error('use one to four build workers')
     for key in ("CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "LIBRARY_PATH", "COMPILER_PATH"):
         os.environ.pop(key, None)
-    work.mkdir(parents=True, exist_ok=True)
-    if any(work.iterdir()):
-        parser.error("use an empty build directory")
-    prefix.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=prefix.parent, prefix=".mmix-sdk-") as temp:
-        stage = Path(temp) / "stage"
-        b = Build(work, stage, args.jobs)
-        b.host_tools()
-        run("make", "-C", linux, f"O={work}/kernel", "ARCH=mmix",
-            f"INSTALL_HDR_PATH={b.root}/usr", "headers_install")
-        include = b.root / "usr/include"
-        uapi = header_hashes(include)
-        b.runtimes()
-        write_manifest(b, linux, uapi)
-        smoke(stage, work)
-        moved = stage.with_name("relocated sdk")
-        stage.rename(moved)
-        smoke(moved, work)
-        if prefix.exists():
-            parser.error("installation prefix appeared during build")
-        moved.rename(prefix)
+    try:
+        if args.recover_publication:
+            if args.plan:
+                raise ValueError('--plan cannot recover a publication')
+            validate_paths(work, linux, prefix)
+            print(json.dumps(state.recover_publication(prefix), indent=2))
+            return
+        proposed = plan(work, linux, prefix, args.mode, args.replace_managed)
+        if args.plan:
+            print(json.dumps(proposed, indent=2))
+            return
+        # The lock is outside work so a full build can enforce an empty workdir.
+        with state.lock(work.with_name('.' + work.name + '.lock')):
+            plan(work, linux, prefix, args.mode, args.replace_managed)
+            session = state.State(work, SOURCE, linux, args.mode)
+            session.verify()
+            initial = {'llvm': state.source_state(SOURCE), 'linux': state.source_state(linux)}
+            session.data.update(status='building', inputs=initial)
+            session.save()
+            start = time.monotonic()
+            try:
+                b = Build(work, session.sdk, args.jobs, session)
+                b.host_tools()
+                linux_headers(b, linux, initial['linux'])
+                b.runtimes()
+                if initial != {'llvm': state.source_state(SOURCE), 'linux': state.source_state(linux)}:
+                    raise ValueError('source changed during build; rerun incremental mode')
+                provenance = {'inputs': initial, 'identity': session.identity,
+                              'configurations': session.data['configurations'],
+                              'component_inputs': session.data['component_inputs'],
+                              'components': session.data['components']}
+                def checked_smoke(candidate, directory):
+                    smoke(candidate, directory)
+                    if initial != {'llvm': state.source_state(SOURCE), 'linux': state.source_state(linux)}:
+                        raise ValueError('source changed during validation')
+                result = state.publish(session.sdk, prefix, args.replace_managed,
+                                       checked_smoke, work, provenance)
+                session.data.update(status='complete', last_publication=result,
+                                    events=session.events, seconds=time.monotonic() - start)
+                session.save()
+            except BaseException:
+                session.data.update(status='failed', events=session.events)
+                session.save()
+                raise
+    except (ValueError, OSError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":
