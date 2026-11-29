@@ -43,6 +43,8 @@ if(LIBC_MMIX_BUILD_PTHREAD_CREATION)
     libc.src.pthread.pthread_create
     libc.src.pthread.pthread_self
     libc.src.pthread.pthread_equal
+    libc.src.pthread.pthread_getname_np
+    libc.src.pthread.pthread_setname_np
     libc.src.pthread.pthread_getstack_np
     libc.src.threads.thrd_current
     libc.src.threads.thrd_create

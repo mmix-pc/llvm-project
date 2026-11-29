@@ -11,6 +11,10 @@ foreach(operation lock trylock unlock destroy)
   set(pthread_mutex_${operation}_source pthread_mutex_${operation}.cpp)
 endforeach()
 if(LIBC_TARGET_OS STREQUAL "linux" AND LIBC_TARGET_ARCHITECTURE STREQUAL "mmix")
+  if(LIBC_MMIX_BUILD_PTHREAD_CREATION)
+    set(mmix_thread_names_dependency
+      libc.src.__support.threads.linux.mmix.thread_names)
+  endif()
   include(${CMAKE_CURRENT_LIST_DIR}/linux/mmix/Scheduling.cmake)
   include(${CMAKE_CURRENT_LIST_DIR}/linux/mmix/ThreadClocks.cmake)
   include(${CMAKE_CURRENT_LIST_DIR}/linux/mmix/Cancellation.cmake)
@@ -740,6 +744,7 @@ add_entrypoint_object(
     libc.src.__support.CPP.span
     libc.src.__support.CPP.stringstream
     libc.src.__support.threads.thread
+    ${mmix_thread_names_dependency}
 )
 
 add_entrypoint_object(
@@ -753,6 +758,7 @@ add_entrypoint_object(
     libc.src.__support.CPP.span
     libc.src.__support.CPP.stringstream
     libc.src.__support.threads.thread
+    ${mmix_thread_names_dependency}
 )
 
 add_entrypoint_object(

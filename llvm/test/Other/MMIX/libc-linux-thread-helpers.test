@@ -24,3 +24,5 @@ for enabled in ('ON', 'OFF'):
     for name in ('cpualloc', 'cpufree', 'getcpucount', 'clrcpuset',
                  'andcpuset', 'orcpuset', 'xorcpuset'):
         assert (f'libc.src.sched.__sched_{name}' in selected) == (enabled == 'ON')
+    for name in ('setname', 'getname'):
+        assert (f'libc.src.pthread.pthread_{name}_np' in selected) == (enabled == 'ON')

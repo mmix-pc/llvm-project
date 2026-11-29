@@ -181,6 +181,17 @@ if(LIBC_MMIX_ENABLE_STATIC_TLS)
     )
     set(mmix_scheduling_dependency .thread_scheduling)
   endif()
+  if(LIBC_MMIX_BUILD_PTHREAD_CREATION)
+    add_object_library(
+      thread_names
+      SRCS thread_names.cpp
+      DEPENDS .lifecycle libc.src.__support.threads.thread_common
+        libc.src.__support.CPP.stringstream libc.hdr.errno_macros
+        libc.hdr.signal_macros libc.hdr.fcntl_macros
+        libc.src.__support.OSUtil.linux.mmix.syscall libc.include.sys_syscall
+      COMPILE_OPTIONS -fno-lto
+    )
+  endif()
   set(mmix_main_lifecycle_dependency .lifecycle)
   # Internal primitives; only explicit lifecycle/public compositions select workers.
   add_object_library(
