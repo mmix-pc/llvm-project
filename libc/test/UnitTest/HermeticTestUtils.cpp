@@ -72,14 +72,17 @@ void *memset(void *ptr, int value, size_t count) {
 int atexit(void (*func)(void)) { return LIBC_NAMESPACE::atexit(func); }
 
 void *aligned_alloc(size_t align, size_t s) {
-  if (align & (align - 1)) // Must be power of 2
+  if (!align || (align & (align - 1))) // Must be a nonzero power of 2.
     return nullptr;
-  uintptr_t ptr_val = reinterpret_cast<uintptr_t>(ptr);
-  uintptr_t aligned_ptr_val = ((ptr_val + align - 1) / align) * align;
-  ptr = reinterpret_cast<uint8_t *>(aligned_ptr_val);
-  void *mem = ptr;
-  ptr += s;
-  return static_cast<uint64_t>(ptr - memory) >= MEMORY_SIZE ? nullptr : mem;
+  size_t remaining = MEMORY_SIZE - static_cast<size_t>(ptr - memory);
+  size_t padding = -reinterpret_cast<uintptr_t>(ptr) & (align - 1);
+  // Check bounds before pointer arithmetic, and do not consume the arena on
+  // failure. Otherwise repeated large requests can wrap the allocation cursor.
+  if (padding >= remaining || s >= remaining - padding)
+    return nullptr;
+  void *mem = ptr + padding;
+  ptr += padding + s;
+  return mem;
 }
 
 void *malloc(size_t s) { return aligned_alloc(ALIGNMENT, s); }
