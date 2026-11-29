@@ -8,10 +8,85 @@
 
 #include "loader/linux/dynamic.h"
 #include "hdr/errno_macros.h"
+#include "hdr/sys_mman_macros.h"
+#include "loader/linux/syscall.h"
 #include "loader/linux/target.h"
+#include <sys/syscall.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace loader {
+
+// Keep small tables on the stack. Large indexes are private temporary mappings,
+// never libc allocations or persistent image metadata. The open wrappers
+// release them on every admission path, including malformed input and
+// allocation failure.
+class RelocationScratch {
+  Address local[256];
+  Address *mapped = nullptr;
+  size_t bytes = 0;
+
+public:
+  long error = 0;
+  Address *reserve(size_t count) {
+    if (count <= 256)
+      return local;
+    if (count > static_cast<size_t>(__LONG_MAX__) / sizeof(Address)) {
+      error = -EOVERFLOW;
+      return nullptr;
+    }
+    bytes = count * sizeof(Address);
+    long result =
+        raw_syscall(SYS_mmap, 0, static_cast<long>(bytes),
+                    PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (result < 0) {
+      error = result;
+      return nullptr;
+    }
+    mapped = reinterpret_cast<Address *>(result);
+    return mapped;
+  }
+  long release() {
+    if (!mapped)
+      return 0;
+    long result = raw_syscall(SYS_munmap, reinterpret_cast<long>(mapped),
+                              static_cast<long>(bytes));
+    mapped = nullptr;
+    return result;
+  }
+};
+
+// Sorting an offset index preserves the admitted relocation execution order.
+// Iterative heapsort bounds adversarial input at O(n log n), without recursion
+// or dependencies on qsort and the initialized C runtime.
+static bool disjoint_destinations(Address *offsets, size_t count, bool sorted) {
+  auto sift = [&](size_t root, size_t end) {
+    while (root < end / 2) {
+      size_t child = root * 2 + 1;
+      if (child + 1 < end && offsets[child] < offsets[child + 1])
+        ++child;
+      if (offsets[root] >= offsets[child])
+        break;
+      Address value = offsets[root];
+      offsets[root] = offsets[child];
+      offsets[child] = value;
+      root = child;
+    }
+  };
+  if (!sorted) {
+    for (size_t i = count / 2; i; --i)
+      sift(i - 1, count);
+    for (size_t end = count; end > 1; --end) {
+      Address value = offsets[0];
+      offsets[0] = offsets[end - 1];
+      offsets[end - 1] = value;
+      sift(0, end - 1);
+    }
+  }
+  for (size_t i = 1; i < count; ++i)
+    if (offsets[i] - offsets[i - 1] < 8)
+      return false;
+  return true;
+}
 
 // Structural extent discovery only. The full parser is the admission step.
 namespace snapshot_ranges {
@@ -1022,7 +1097,8 @@ DynamicError DynamicInfo::validate_versions(const OwnedMetadataInput &input) {
 }
 
 DynamicError DynamicInfo::parse(const ElfImage &image,
-                                const OwnedMetadataInput &input) {
+                                const OwnedMetadataInput &input,
+                                RelocationScratch &scratch) {
   const auto *header = image.header();
   if (!header)
     return DynamicError::Image;
@@ -1192,25 +1268,11 @@ DynamicError DynamicInfo::parse(const ElfImage &image,
   // inclusive interval of eight-byte destinations proven safe in this parse.
   Address gap_first = 1, gap_last = 0;
   Address writable_first = 1, writable_last = 0;
-  Address highest_destination = 0, sorted_count = 0;
-  // A Bloom filter can prove that neither octa touched by a destination has
-  // appeared before. Collisions only select the exact check below. Keep storage
-  // bounded and allocation-free for bootstrap and untrusted relocation tables.
-  Address occupied[256];
-  __builtin_memset_inline(occupied, 0, sizeof(occupied));
-  auto visit = [&](Address block, bool insert) {
-    unsigned first = static_cast<unsigned>((block ^ (block >> 17)) & 16383);
-    unsigned second =
-        static_cast<unsigned>((block * Address(0x9e3779b97f4a7c15)) >> 50);
-    Address a = Address(1) << (first % 64);
-    Address b = Address(1) << (second % 64);
-    bool present = (occupied[first / 64] & a) && (occupied[second / 64] & b);
-    if (insert) {
-      occupied[first / 64] |= a;
-      occupied[second / 64] |= b;
-    }
-    return present;
-  };
+  const size_t relocation_count = relas.size() / 24;
+  bool destinations_sorted = true;
+  Address *destinations = scratch.reserve(relocation_count);
+  if (!destinations)
+    return DynamicError::Resource;
   for (Address i = 0; i < relas.size() / 24; ++i) {
     DynamicRelocation r;
     if (!read_relocation(i, r) || !is_supported_dynamic_relocation(r.info))
@@ -1259,42 +1321,14 @@ DynamicError DynamicInfo::parse(const ElfImage &image,
         }
       }
     }
-    // An unaligned eight-byte destination touches two aligned octas. Any
-    // overlap must share at least one of them, irrespective of input order.
-    Address first_block = r.offset / 8;
-    Address last_block = first_block + (r.offset % 8 != 0);
-    if (i && (r.offset < highest_destination ||
-              r.offset - highest_destination < 8) &&
-        (visit(first_block, false) || visit(last_block, false))) {
-      // Linkers commonly sort a large RELATIVE prefix, followed by symbolic
-      // destinations. Search that admitted prefix instead of rescanning it
-      // on every filter collision; arbitrary suffix order is still accepted.
-      Address first = 0, last = sorted_count;
-      while (first < last) {
-        Address middle = first + (last - first) / 2;
-        DynamicRelocation previous;
-        (void)read_relocation(middle, previous);
-        if (overlaps(r.offset, previous.offset, 8))
-          return DynamicError::Relocation;
-        if (previous.offset < r.offset)
-          first = middle + 1;
-        else
-          last = middle;
-      }
-      for (Address j = sorted_count; j < i; ++j) {
-        DynamicRelocation previous;
-        if (!read_relocation(j, previous) ||
-            overlaps(r.offset, previous.offset, 8))
-          return DynamicError::Relocation;
-      }
-    }
-    visit(first_block, true);
-    visit(last_block, true);
-    if (sorted_count == i && (!i || r.offset >= highest_destination))
-      ++sorted_count;
-    if (!i || r.offset > highest_destination)
-      highest_destination = r.offset;
+    if (i && destinations[i - 1] > r.offset)
+      destinations_sorted = false;
+    destinations[i] = r.offset;
   }
+  if (!disjoint_destinations(destinations, relocation_count,
+                             destinations_sorted))
+    return DynamicError::Relocation;
+
   const DynamicTag addresses[] = {DynamicTag::InitArray, DynamicTag::FiniArray,
                                   DynamicTag::PreinitArray};
   for (unsigned i = 0; i < 3; ++i) {
@@ -1322,7 +1356,10 @@ DynamicError DynamicInfo::parse(const ElfImage &image,
 
 DynamicError DynamicInfo::open(const ElfImage &image, DynamicInfo &out) {
   out.clear();
-  DynamicError error = out.parse(image, OwnedMetadataInput(image));
+  RelocationScratch scratch;
+  DynamicError error = out.parse(image, OwnedMetadataInput(image), scratch);
+  if (scratch.release())
+    error = DynamicError::Resource;
   if (error == DynamicError::None) {
     out.valid = true;
     out.source = &image;
@@ -1339,17 +1376,22 @@ long DynamicInfo::open_owned(const ElfImage &image, void *owner,
   snapshot_ranges::Plan plan;
   // A layout outside the snapshot planner's scope keeps the checked borrowed
   // path and its pre-relocation recheck.
-  if (!snapshot_ranges::discover(image, plan))
-    return open(image, out) == DynamicError::None ? 0 : -ENOEXEC;
-  OwnedMetadataInput input(image, true);
-  long error = input.capture(plan, owner, allocate);
-  if (error)
-    return error;
-  if (out.parse(image, input) != DynamicError::None) {
-    out.clear();
-    return -ENOEXEC;
+  const bool captured = snapshot_ranges::discover(image, plan);
+  OwnedMetadataInput input(image, captured);
+  if (captured) {
+    long error = input.capture(plan, owner, allocate);
+    if (error)
+      return error;
   }
-  out.valid = out.stable = true;
+  RelocationScratch scratch;
+  DynamicError parsed = out.parse(image, input, scratch);
+  long cleanup = scratch.release();
+  if (parsed != DynamicError::None || cleanup) {
+    out.clear();
+    return scratch.error ? scratch.error : cleanup ? cleanup : -ENOEXEC;
+  }
+  out.valid = true;
+  out.stable = captured;
   out.source = &image;
   return 0;
 }

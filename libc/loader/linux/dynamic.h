@@ -15,6 +15,7 @@ namespace LIBC_NAMESPACE_DECL {
 namespace loader {
 
 class OwnedMetadataInput;
+class RelocationScratch;
 
 enum class DynamicError {
   None,
@@ -27,7 +28,8 @@ enum class DynamicError {
   Hash,
   Relocation,
   Lifecycle,
-  Version
+  Version,
+  Resource
 };
 
 // NEEDED is repeated and ordered; all entries represented here are singletons.
@@ -96,7 +98,8 @@ class DynamicInfo {
   using Allocate = long (*)(void *, size_t, void *&);
   static long open_owned(const ElfImage &, void *, Allocate, DynamicInfo &);
   void clear();
-  DynamicError parse(const ElfImage &image, const OwnedMetadataInput &input);
+  DynamicError parse(const ElfImage &image, const OwnedMetadataInput &input,
+                     RelocationScratch &scratch);
   DynamicError validate_hashes(const OwnedMetadataInput &input);
   DynamicError validate_versions(const OwnedMetadataInput &input);
   bool version_name(Address index, bool definition, Bytes &out) const;
@@ -111,7 +114,9 @@ class DynamicInfo {
 
 public:
   DynamicInfo();
-  // Borrows immutable metadata, with no allocation or section-header access.
+  // Borrows immutable metadata without section-header access. Large relocation
+  // tables use a temporary raw mapping, released before returning. Resource
+  // failures are distinct from malformed metadata.
   // Failed opens invalidate every accessor. Lifecycle arrays remain unexecuted
   // and their pointer contents are not interpreted until after relocation.
   static DynamicError open(const ElfImage &image, DynamicInfo &out);

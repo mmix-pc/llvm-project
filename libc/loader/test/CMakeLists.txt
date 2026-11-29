@@ -489,3 +489,22 @@ target_compile_definitions(loader-protection-fault-test PRIVATE LIBC_NAMESPACE=_
 target_compile_features(loader-protection-fault-test PRIVATE cxx_std_17)
 add_test(NAME loader-protection-fault COMMAND loader-protection-fault-test)
 set_tests_properties(loader-protection-fault PROPERTIES TIMEOUT 30)
+
+add_executable(loader-relocation-index-test relocation_index_test.cpp
+  ../linux/dynamic.cpp ../linux/elf.cpp ../linux/mmix/target.cpp)
+target_include_directories(loader-relocation-index-test PRIVATE ../..)
+target_compile_definitions(loader-relocation-index-test PRIVATE LIBC_NAMESPACE=__llvm_libc)
+target_compile_options(loader-relocation-index-test PRIVATE ${LIBC_LOADER_COMPILE_OPTIONS})
+target_compile_features(loader-relocation-index-test PRIVATE cxx_std_17)
+add_test(NAME loader-relocation-index COMMAND loader-relocation-index-test)
+set_tests_properties(loader-relocation-index PROPERTIES TIMEOUT 30)
+
+# Dynamic admission can use temporary mappings for large relocation indexes.
+# Syscall-injection tests override this weak native fallback.
+get_property(loader_tests DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+foreach(test IN LISTS loader_tests)
+  get_target_property(test_sources ${test} SOURCES)
+  if("../linux/dynamic.cpp" IN_LIST test_sources)
+    target_sources(${test} PRIVATE native_syscall.cpp)
+  endif()
+endforeach()

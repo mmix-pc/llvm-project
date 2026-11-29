@@ -265,7 +265,8 @@ add_object_library(
   dynamic
   SRCS dynamic.cpp
   HDRS dynamic.h
-  DEPENDS .elf .mmix.target libc.hdr.errno_macros
+  DEPENDS .elf .mmix.target .mmix.syscall libc.hdr.errno_macros
+    libc.hdr.sys_mman_macros libc.include.sys_syscall
   COMPILE_OPTIONS ${LIBC_LOADER_COMPILE_OPTIONS}
 )
 
