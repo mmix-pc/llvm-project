@@ -26,8 +26,10 @@
 namespace LIBC_NAMESPACE_DECL {
 
 LLVM_LIBC_FUNCTION(cpu_set_t *, __sched_cpualloc, (size_t count)) {
+  // Divide before rounding so a large CPU count cannot wrap to a small set.
+  size_t words = count / NCPUBITS + (count % NCPUBITS != 0);
   AllocChecker ac;
-  uint8_t *bytes = new (ac) uint8_t[CPU_ALLOC_SIZE(count)];
+  uint8_t *bytes = new (ac) uint8_t[words * sizeof(__cpu_set_mask_t)];
   if (!ac) {
     libc_errno = ENOMEM;
     return nullptr;

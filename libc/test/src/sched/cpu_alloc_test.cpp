@@ -75,3 +75,16 @@ TEST_F(LlvmLibcSchedCpuAllocTest, AllocAndFreeZero) {
   cpu_set_t *mask = LIBC_NAMESPACE::__sched_cpualloc(/*count=*/0);
   LIBC_NAMESPACE::__sched_cpufree(mask);
 }
+
+TEST_F(LlvmLibcSchedCpuAllocTest, CountRoundingDoesNotWrap) {
+  // These counts used to wrap to a zero-byte allocation.
+  for (size_t delta = 0; delta < NCPUBITS - 1; ++delta) {
+    cpu_set_t *mask = LIBC_NAMESPACE::__sched_cpualloc(size_t(-1) - delta);
+    EXPECT_EQ(mask, static_cast<cpu_set_t *>(nullptr));
+    LIBC_NAMESPACE::__sched_cpufree(mask);
+  }
+  // Failed requests must not poison subsequent allocations in the test arena.
+  cpu_set_t *small = LIBC_NAMESPACE::__sched_cpualloc(8);
+  ASSERT_NE(small, static_cast<cpu_set_t *>(nullptr));
+  LIBC_NAMESPACE::__sched_cpufree(small);
+}
