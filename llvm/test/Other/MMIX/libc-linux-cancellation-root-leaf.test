@@ -1,0 +1,34 @@
+# REQUIRES: mmix-registered-target
+# RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %S/../../../../libc/src/__support/threads/linux/mmix/cancellation_leaf.S -o %t.o
+# RUN: llvm-objdump -d --no-show-raw-insn %t.o | FileCheck %s
+
+# Recovery uses the kernel-retained caller window. Preparation and the entire
+# marked interval must not push a frame, store a descriptor or change rJ/FP/SP.
+# A completed TRAP lies outside the interval, preserving completed effects.
+# CHECK-LABEL: <__llvm_libc_mmix_cancel_root_leaf>:
+# CHECK-NEXT: OR r250, r238, 0x0
+# CHECK-NEXT: OR r255, r231, 0x0
+# CHECK-NEXT: OR r231, r232, 0x0
+# CHECK-NEXT: OR r232, r233, 0x0
+# CHECK-NEXT: OR r233, r234, 0x0
+# CHECK-NEXT: OR r234, r235, 0x0
+# CHECK-NEXT: OR r235, r236, 0x0
+# CHECK-NEXT: OR r236, r237, 0x0
+# CHECK-NEXT: OR r237, r255, 0x0
+# CHECK-LABEL: <__llvm_libc_mmix_cancel_root_entry>:
+# CHECK-NEXT: LDOU r255, r250, 0x0
+# CHECK-NEXT: AND r255, r255, 0x7
+# CHECK-NEXT: CMPU r255, r255, 0x3
+# CHECK-NEXT: BZ r255,
+# CHECK-NEXT: TRAP 0x1, 0x0, 0x0
+# CHECK-LABEL: <__llvm_libc_mmix_cancel_root_after>:
+# CHECK-NEXT: POP 0x0, 0x0
+# CHECK-NEXT: SETL r231, 0x1000
+# CHECK-NEXT: NEGU r231, 0x0, r231
+# CHECK-NEXT: POP 0x0, 0x0
+# CHECK-LABEL: <__llvm_libc_mmix_cancel_root_return>:
+# CHECK-NEXT: LDOU r255, r231, 0x0
+# CHECK-NEXT: PUT rJ, r255
+# CHECK-NEXT: SETL r231, 0x1000
+# CHECK-NEXT: NEGU r231, 0x0, r231
+# CHECK-NEXT: POP 0x0, 0x0

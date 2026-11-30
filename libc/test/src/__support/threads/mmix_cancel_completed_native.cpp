@@ -65,6 +65,7 @@ static thread_local uint64_t signal_mask = 0x1234;
 static thread_local Gate *notification_gate, *return_gate;
 static std::atomic<unsigned> pid_calls{0}, signal_calls{0};
 static thread_local long signal_result;
+static thread_local uint64_t query_chain = 13;
 static constexpr int TargetTID = 7654;
 
 extern "C" long __llvm_libc_mmix_syscall(unsigned long number, long a1, long a2,
@@ -76,6 +77,10 @@ extern "C" long __llvm_libc_mmix_syscall(unsigned long number, long a1, long a2,
     signal_mask = *reinterpret_cast<const uint64_t *>(a2);
     if (signal_mask != UINT64_MAX && return_gate)
       return_gate->pause();
+    return 0;
+  }
+  if (number == __NR_mmix_rstack_query) {
+    reinterpret_cast<mmix_rstack_query *>(a1)->chain_id = query_chain;
     return 0;
   }
   if (number == SYS_getpid) {
@@ -227,8 +232,16 @@ static void retained_states() {
   M::ThreadControl self;
   publish(self);
   M::current_control = &self;
-  cancel(self, 0, 0); // Deferred self cancellation does not notify.
+  cancel(self, 0, 0); // Ordinary deferred self cancellation does not notify.
+  self.unwind_root.active = true;
+  self.unwind_root.chain = query_chain;
+  cancel(self, 0, 0); // An admitted ordinary root still needs no signal.
+  ++query_chain;
+  cancel(self, 0, 1); // A handler may interrupt a descriptor-free root leaf.
   assert(self.cancellation.ready());
+  self.cancellation.set_enabled(false);
+  cancel(self, 0, 0); // Disabled self requests remain pending without a wake.
+  assert(!self.cancellation.ready());
   M::current_control = nullptr;
   complete(self, nullptr);
   reap(self);

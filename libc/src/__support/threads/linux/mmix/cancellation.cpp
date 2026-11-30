@@ -23,6 +23,24 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
 namespace {
+#ifdef LIBC_MMIX_CANCELLATION_WINDOWS
+// Signals are masked by the caller. A descriptor-free root leaf can be
+// interrupted by a custom restorer with no application-boundary rearm hook.
+// Ordinary deferred self requests need no signal; handler requests must wake
+// the possibly interrupted leaf before its syscall can restart.
+bool cancellation_wake_needed(ThreadControl &control) {
+  if (control.cancellation.asynchronous() ||
+      control.cancellation_point.load(cpp::MemoryOrder::ACQUIRE))
+    return true;
+  if (!control.unwind_root.active)
+    return false;
+  mmix_rstack_query query{};
+  if (syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&query)))
+    __builtin_trap();
+  return query.chain_id != control.unwind_root.chain;
+}
+#endif
+
 class SignalMask {
   uint64_t saved;
   bool restore = true;
@@ -61,8 +79,7 @@ int cancel_thread(ThreadAttributes *handle) {
     }
 #ifdef LIBC_MMIX_CANCELLATION_WINDOWS
     if (!error && current_control->cancellation.enabled() &&
-        (current_control->cancellation.asynchronous() ||
-         current_control->cancellation_point.load(cpp::MemoryOrder::ACQUIRE))) {
+        cancellation_wake_needed(*current_control)) {
       long pid = syscall_impl(SYS_getpid);
       long result = pid < 0 ? pid : syscall_impl(
           SYS_tgkill, pid, current_control->attributes.tid, CANCEL_SIGNAL);
@@ -127,8 +144,7 @@ void set_cancel_state_masked(int state, int *old_state) {
   // caller is blocked. Queue the wake before returning to that caller's TRAP.
   if (state == PTHREAD_CANCEL_ENABLE && current_control->cancellation.ready() &&
       !current_control->loader_cancellation_blocked() &&
-      (current_control->cancellation.asynchronous() ||
-       current_control->cancellation_point.load(cpp::MemoryOrder::ACQUIRE))) {
+      cancellation_wake_needed(*current_control)) {
     long pid = syscall_impl(SYS_getpid);
     if (pid <= 0 || syscall_impl(SYS_tgkill, pid,
                                 current_control->attributes.tid, CANCEL_SIGNAL))

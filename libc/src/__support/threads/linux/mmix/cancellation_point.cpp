@@ -46,6 +46,11 @@ __llvm_libc_mmix_save_cancel_context(jmp_buf, uint64_t chain);
 extern "C" {
 long __llvm_libc_mmix_cancel_leaf(unsigned long, long, long, long, long, long,
                                   long, void *);
+long __llvm_libc_mmix_cancel_root_leaf(unsigned long, long, long, long, long,
+                                     long, long, void *);
+void __llvm_libc_mmix_cancel_root_entry();
+void __llvm_libc_mmix_cancel_root_after();
+void __llvm_libc_mmix_cancel_root_return();
 void __llvm_libc_mmix_cancel_entry();
 void __llvm_libc_mmix_cancel_after();
 [[noreturn]] void __llvm_libc_mmix_jump_landing();
@@ -59,6 +64,17 @@ long process_id = 0;
 bool initialized = false;
 enum class StartupIO : uint64_t { Uninitialized, Allowed, Revoked };
 cpp::Atomic<StartupIO> startup_io{StartupIO::Uninitialized};
+
+// Only a delivered notification needs recovery storage. The root leaf owns no
+// resources or published stack descriptor; the kernel retains its caller
+// window until the ancestor transfer completes.
+struct RootCancellationReturn {
+  uintptr_t return_address;
+  uint64_t mask;
+  int saved_errno;
+};
+static_assert(__builtin_offsetof(RootCancellationReturn, return_address) == 0);
+LIBC_CONSTINIT LIBC_THREAD_LOCAL RootCancellationReturn root_return{};
 
 void assign_cancellation_identity(ThreadControl &control) {
   control.cancellation_identity =
@@ -261,6 +277,38 @@ void notification(int signal, siginfo_t *info, void *context) {
   }
 #endif
   uintptr_t pc = saved.sc_regs.pc;
+  if (pc >= reinterpret_cast<uintptr_t>(&__llvm_libc_mmix_cancel_root_entry) &&
+      pc < reinterpret_cast<uintptr_t>(&__llvm_libc_mmix_cancel_root_after)) {
+    uintptr_t tp;
+    asm volatile("OR %0, r230, 0" : "=r"(tp));
+    if (!control->unwind_root.active ||
+        saved.sc_chain_id != control->unwind_root.chain ||
+        saved.sc_regs.regs[230] != tp ||
+        saved.sc_regs.regs[250] !=
+            reinterpret_cast<uintptr_t>(&control->cancellation) ||
+        saved.sc_regs.r_o < control->unwind_root.ro ||
+        (saved.sc_regs.r_o & 7) || !saved.sc_regs.regs[254] ||
+        (saved.sc_regs.regs[254] & 7) ||
+        !active_stack_contains(*control, saved.sc_regs.regs[254],
+                               saved.sc_regs.regs[254]))
+      __builtin_trap();
+    uint64_t expected = 0;
+    if (!control->cancellation_transfer.compare_exchange_strong(
+            expected, 1, cpp::MemoryOrder::ACQ_REL))
+      return;
+    control->cancellation_suppression.fetch_add(1, cpp::MemoryOrder::ACQ_REL);
+    root_return.return_address = saved.sc_regs.r_j;
+    root_return.mask = *reinterpret_cast<const uint64_t *>(
+        &static_cast<ucontext_t *>(context)->uc_sigmask);
+    root_return.saved_errno = saved_errno;
+    mmix_rstack_jump request{
+        saved.sc_chain_id,
+        reinterpret_cast<uintptr_t>(&__llvm_libc_mmix_cancel_root_return),
+        reinterpret_cast<uintptr_t>(&root_return), 1,
+        MMIX_RSTACK_JUMP_SETMASK, UINT64_MAX};
+    syscall_impl(__NR_mmix_rstack_jump, reinterpret_cast<long>(&request));
+    __builtin_trap();
+  }
   if (!deferred_notification_context_matches(
           point, control, saved, pc,
           reinterpret_cast<uintptr_t>(&__llvm_libc_mmix_cancel_entry),
@@ -545,6 +593,57 @@ long cancellation_syscall(unsigned long number, long a1, long a2, long a3,
     if (control && !control->fork_recovery.is_child() &&
         !control->cancellation.ready())
       return __llvm_libc_mmix_syscall(number, a1, a2, a3, a4, a5, a6);
+  }
+  auto *control = current_control;
+  if (control && control->unwind_root.active &&
+      control->cancellation.enabled() &&
+      !control->cancellation.asynchronous() &&
+      !control->cancellation.terminal() && !control->fork_recovery.is_child() &&
+      !control->loader_cancellation_blocked() &&
+      !control->cancellation_suppression.load(cpp::MemoryOrder::ACQUIRE) &&
+      !control->cancellation_transfer.load(cpp::MemoryOrder::ACQUIRE)) {
+    mmix_rstack_query query{};
+    if (syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&query)))
+      __builtin_trap();
+    // Signal handlers (including custom restorers) retain the descriptor path.
+    // Do not silently unmask a privately blocked cancellation notification.
+    if (query.chain_id == control->unwind_root.chain &&
+        !(query.sigmask & CANCEL_MASK)) {
+      long result = __llvm_libc_mmix_cancel_root_leaf(
+          number, a1, a2, a3, a4, a5, a6, &control->cancellation);
+      if (result != -4096 && (result != -EINTR || number == SYS_close))
+        return result;
+      uint64_t mask = mask_all();
+      uint64_t transferred =
+          control->cancellation_transfer.exchange(0, cpp::MemoryOrder::ACQ_REL);
+      if (transferred) {
+        if (transferred != 1 ||
+            control->cancellation_suppression.fetch_sub(
+                1, cpp::MemoryOrder::ACQ_REL) != 1)
+          __builtin_trap();
+        mask = root_return.mask;
+        libc_errno = root_return.saved_errno;
+      }
+      if (control->fork_recovery.is_child() &&
+          !control->fork_recovery.allows_fork() && !control->unwind_root.active) {
+        if (result == -4096 || control->cancellation_identity)
+          __builtin_trap();
+        restore_mask(mask);
+        return result;
+      }
+      bool claimed;
+      {
+        ThreadRegistryLock lock(thread_registry);
+        claimed = lock.begin_cleanup(*control, true);
+      }
+      if (claimed)
+        unwind_after_cleanup_claim(reinterpret_cast<void *>(-1L),
+                                   mask | CANCEL_MASK);
+      if (result == -4096)
+        __builtin_trap();
+      restore_mask(mask);
+      return result;
+    }
   }
   return cancellation_syscall_impl(false, number, a1, a2, a3, a4, a5, a6);
 }
