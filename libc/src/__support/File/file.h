@@ -565,20 +565,8 @@ private:
 
   constexpr void adjust_buf() {
     if (read_allowed() && (buf == nullptr || bufsize == 0)) {
-      // We should allow atleast one ungetc operation.
-      // This might give an impression that a buffer will be used even when
-      // the user does not want a buffer. But, that will not be the case.
-      // For reading, the buffering does not come into play. For writing, let
-      // us take up the three different kinds of buffering separately:
-      // 1. If user wants _IOFBF but gives a zero buffer, buffering still
-      //    happens in the OS layer until the user flushes. So, from the user's
-      //    point of view, this single byte buffer does not affect their
-      //    experience.
-      // 2. If user wants _IOLBF but gives a zero buffer, the reasoning is
-      //    very similar to the _IOFBF case.
-      // 3. If user wants _IONBF, then the buffer is ignored for writing.
-      // So, all of the above cases, having a single ungetc buffer does not
-      // affect the behavior experienced by the user.
+      // Reserve storage for pushback even on unbuffered streams. The
+      // unbuffered write path does not use this storage.
       buf = ungetc_buf;
       bufsize = sizeof(ungetc_buf);
       own_buf = false; // We shouldn't call free on |buf| when closing the file.

@@ -806,6 +806,11 @@ int File::set_buffer(void *buffer, size_t size, int buffer_mode) {
     return EINVAL;
   }
 
+  // A null buffer requests library-owned storage. A zero size must not
+  // silently turn line or full buffering into unbuffered output.
+  if (buffer == nullptr && size == 0 && buffer_mode != _IONBF)
+    size = BUFSIZ;
+
   if (buffer == nullptr && size != 0 && buffer_mode != _IONBF) {
     // We exclude the case of buffer_mode == _IONBF in this branch
     // because we don't need to allocate buffer in such a case.

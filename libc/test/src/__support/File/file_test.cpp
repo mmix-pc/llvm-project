@@ -184,6 +184,31 @@ TEST(LlvmLibcFileTest, RecursiveStreamLock) {
   ASSERT_EQ(f->close(), 0);
 }
 
+TEST(LlvmLibcFileTest, DefaultBufferWithZeroSize) {
+  LocaleGuard locale;
+  const int modes[] = {_IOLBF, _IOFBF, _IONBF};
+  const bool ownership[] = {false, true};
+  for (int mode : modes) {
+    // Exercise both replacement of caller storage and resizing owned storage.
+    for (bool owned : ownership) {
+      char buffer[8];
+      auto *f = new_string_file(buffer, sizeof(buffer), _IOFBF, false, "w");
+      if (owned)
+        ASSERT_EQ(f->set_buffer(nullptr, 16, _IOFBF), 0);
+      ASSERT_EQ(f->set_buffer(nullptr, 0, mode), 0);
+      ASSERT_EQ(f->write("A", 1).value, size_t(1));
+      EXPECT_EQ(f->get_pos(), mode == _IONBF ? size_t(1) : size_t(0));
+      ASSERT_EQ(f->write("B\nC", 3).value, size_t(3));
+      EXPECT_EQ(f->get_pos(), mode == _IONBF ? size_t(4)
+                             : mode == _IOLBF ? size_t(3) : size_t(0));
+      ASSERT_EQ(f->flush(), 0);
+      EXPECT_EQ(f->get_pos(), size_t(4));
+      EXPECT_MEM_EQ(MemoryView("AB\nC", 4), MemoryView(f->get_str(), 4));
+      ASSERT_EQ(f->close(), 0);
+    }
+  }
+}
+
 TEST(LlvmLibcFileTest, WriteLineBuffered) {
   LocaleGuard locale;
   const char data[] = "hello\n file";
