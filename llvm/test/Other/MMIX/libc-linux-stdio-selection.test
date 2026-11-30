@@ -9,7 +9,7 @@ if(libc.src.stdio.putchar IN_LIST TARGET_LIBC_ENTRYPOINTS)
   message(FATAL_ERROR "stdio changed the foundation selection")
 endif()
 set(extensions __fsetlocking __freadable __fwritable __freading __fwriting
-               __flbf __fbufsize __fpending __fpurge _flushlbf)
+               __fseterr __flbf __fbufsize __fpending __fpurge _flushlbf)
 foreach(name IN LISTS extensions)
   if("libc.src.stdio_ext.${name}" IN_LIST TARGET_LIBC_ENTRYPOINTS)
     message(FATAL_ERROR "disabled stdio selected extension ${name}")

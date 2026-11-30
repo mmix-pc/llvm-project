@@ -12,6 +12,7 @@ set(MMIX_STDIO_ENTRYPOINTS
   libc.src.stdio_ext.__flbf
   libc.src.stdio_ext.__fbufsize
   libc.src.stdio_ext.__fpending
+  libc.src.stdio_ext.__fseterr
   libc.src.stdio_ext.__fpurge
   libc.src.stdio_ext._flushlbf
   libc.src.stdlib.atexit
