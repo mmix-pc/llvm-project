@@ -15,6 +15,7 @@
 #include "src/stdio_ext/__flbf.h"
 #include "src/stdio_ext/__fpending.h"
 #include "src/stdio_ext/__fpurge.h"
+#include "src/stdio_ext/__fseterr.h"
 #include "src/stdio_ext/__freadable.h"
 #include "src/stdio_ext/__freading.h"
 #include "src/stdio_ext/__fwritable.h"
@@ -345,4 +346,49 @@ TEST(LlvmLibcStreamExtensionsTest, PositiveShortWritesCompletePendingOutput) {
   EXPECT_EQ(wide.writes, 4U);
   EXPECT_FALSE(bytes.error());
   EXPECT_FALSE(wide.error());
+}
+
+TEST(LlvmLibcStreamExtensionsTest, SetErrorPreservesBufferedState) {
+  Stream f;
+  EXPECT_EQ(f.write("abc", 3).value, size_t(3));
+  libc_errno = EDOM;
+  LIBC_NAMESPACE::__fseterr(f.handle());
+  LIBC_NAMESPACE::__fseterr(f.handle());
+  EXPECT_TRUE(f.error());
+  EXPECT_FALSE(f.iseof());
+  EXPECT_EQ(int(libc_errno), EDOM);
+  EXPECT_EQ(f.pending_output(), size_t(3));
+  EXPECT_EQ(f.offset, size_t(0));
+  EXPECT_EQ(f.reads + f.writes + f.seeks + f.publications, 0U);
+  EXPECT_EQ(f.get_orientation(), File::Orientation::BYTE);
+  f.clearerr();
+  EXPECT_FALSE(f.error());
+  EXPECT_EQ(f.write("d", 1).value, size_t(1));
+  EXPECT_TRUE(f.seek(0, SEEK_SET).has_value());
+  char byte;
+  EXPECT_EQ(f.read(&byte, 1).value, size_t(1));
+  EXPECT_EQ(byte, 'a');
+  unsigned reads = f.reads, writes = f.writes, seeks = f.seeks;
+  size_t offset = f.offset;
+  LIBC_NAMESPACE::__fseterr(f.handle());
+  EXPECT_TRUE(f.error());
+  EXPECT_EQ(f.offset, offset);
+  EXPECT_EQ(f.reads, reads);
+  EXPECT_EQ(f.writes, writes);
+  EXPECT_EQ(f.seeks, seeks);
+  f.clearerr();
+  EXPECT_EQ(f.read(&byte, 1).value, size_t(1));
+  EXPECT_EQ(byte, 'b');
+  EXPECT_EQ(f.read(&byte, 1).value, size_t(1));
+  EXPECT_EQ(byte, 'c');
+  EXPECT_EQ(f.read(&byte, 1).value, size_t(1));
+  EXPECT_EQ(byte, 'd');
+  EXPECT_EQ(f.read(&byte, 1).value, size_t(0));
+  EXPECT_TRUE(f.iseof());
+  LIBC_NAMESPACE::__fseterr(f.handle());
+  EXPECT_TRUE(f.error());
+  EXPECT_TRUE(f.iseof());
+  f.clearerr();
+  EXPECT_FALSE(f.error());
+  EXPECT_FALSE(f.iseof());
 }

@@ -64,3 +64,8 @@ functions:
     return_type: void
     noexcept: false
     arguments: []
+  - name: __fseterr
+    standards: [gnu]
+    return_type: void
+    arguments:
+      - type: FILE *

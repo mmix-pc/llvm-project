@@ -10,7 +10,7 @@ add_entrypoint_object(
 )
 
 foreach(entry __freadable __fwritable __freading __fwriting __flbf __fbufsize
-              __fpending __fpurge)
+              __fpending __fpurge __fseterr)
   add_entrypoint_object(
     ${entry}
     SRCS ${entry}.cpp

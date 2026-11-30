@@ -25,7 +25,7 @@ add_libc_test(
 
 set(extension_sources "")
 foreach(entry __freadable __fwritable __freading __fwriting __flbf __fbufsize
-              __fpending __fpurge _flushlbf)
+              __fpending __fpurge __fseterr _flushlbf)
   list(APPEND extension_sources ${LIBC_SOURCE_DIR}/src/stdio_ext/${entry}.cpp)
 endforeach()
 add_libc_test(
