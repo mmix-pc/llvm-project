@@ -230,7 +230,7 @@ extern "C" int main() {
 
   // A rejected environment cannot be used to load even a direct pathname.
   const Bytes rejected[] = {
-      bytes("LD_PRELOAD=x"), bytes("LD_AUDIT=x"), bytes("LD_DEBUG=all"),
+      bytes("LD_PROFILE=x"), bytes("LD_AUDIT=x"), bytes("LD_DEBUG=all"),
       bytes("LD_LIBRARY_PATH=$LIB"), bytes("LD_LIBRARY_PATH=x\0y")};
   for (Bytes entry : rejected) {
     CHECK(environment.parse(false, {&entry, 1}, bytes("/main")) != 0);
@@ -241,7 +241,12 @@ extern "C" int main() {
           !files.count);
   }
   const Bytes preload[] = {bytes("LD_PRELOAD=libinject.so")};
-  CHECK(environment.parse(false, preload, {}) == -ENOTSUP);
+  CHECK(environment.parse(false, preload, {}) == 0);
+  CHECK(environment.preloads().size() == sizeof("libinject.so") - 1);
+  CHECK(!memcmp(environment.preloads().data(), "libinject.so",
+                sizeof("libinject.so") - 1));
+  const Bytes repeated[] = {preload[0], bytes("LD_PRELOAD=")};
+  CHECK(environment.parse(false, repeated, {}) == -EINVAL);
   CHECK(environment.rejected_setting().size() == sizeof("LD_PRELOAD") - 1);
   CHECK(!memcmp(environment.rejected_setting().data(), "LD_PRELOAD",
                 sizeof("LD_PRELOAD") - 1));
@@ -251,7 +256,10 @@ extern "C" int main() {
   // Secure search never interprets the environment, even malformed settings.
   CHECK(environment.parse(true, {reinterpret_cast<const Bytes *>(1), 1}, {}) ==
         0);
-  CHECK(environment.secure() && environment.paths().empty());
+  CHECK(environment.secure() && environment.paths().empty() &&
+        environment.preloads().empty());
+  CHECK(environment.parse(true, preload, {}) == 0 &&
+        environment.preloads().empty());
   CHECK(environment.parse(true, duplicate, bytes("/usr/bin")) == 0);
   const SearchObject secure_parents[] = {
       {bytes("/untrusted/main"), bytes("$ORIGIN"), {}, false, true},

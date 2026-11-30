@@ -74,6 +74,7 @@ private:
     Node *found = nullptr;
   };
   static MapResult candidate(void *context, const char *path);
+  MapResult preload(const SearchEnvironment &environment);
   MapResult discover(const SearchEnvironment &environment);
 
 public:

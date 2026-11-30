@@ -26,7 +26,7 @@ struct SearchObject {
 };
 
 class SearchEnvironment {
-  Bytes library_path, origin, rejected;
+  Bytes library_path, preload_list, origin, rejected;
   bool valid = false;
   bool secure_mode = false;
 
@@ -38,8 +38,9 @@ public:
   bool admitted() const { return valid; }
   bool secure() const { return secure_mode; }
   Bytes paths() const { return library_path; }
+  Bytes preloads() const { return preload_list; }
   Bytes main_origin() const { return origin; }
-  // The startup diagnostic can name a rejected setting (for example LD_PRELOAD).
+  // The startup diagnostic can name a rejected setting (for example LD_AUDIT).
   Bytes rejected_setting() const { return rejected; }
 };
 

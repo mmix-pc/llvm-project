@@ -165,6 +165,7 @@ long SearchEnvironment::parse(bool secure, cpp::span<const Bytes> env,
                               Bytes main_origin) {
   valid = false;
   library_path = {};
+  preload_list = {};
   origin = {};
   rejected = {};
   secure_mode = secure;
@@ -175,7 +176,7 @@ long SearchEnvironment::parse(bool secure, cpp::span<const Bytes> env,
     valid = true;
     return 0;
   }
-  bool seen = false;
+  bool seen = false, seen_preload = false;
   for (Bytes entry : env) {
     size_t split = 0;
     for (size_t i = 0; i < entry.size(); ++i)
@@ -194,6 +195,13 @@ long SearchEnvironment::parse(bool secure, cpp::span<const Bytes> env,
       }
       seen = true;
       library_path = value;
+    } else if (equal(key, "LD_PRELOAD")) {
+      if (seen_preload) {
+        rejected = key;
+        return -EINVAL;
+      }
+      seen_preload = true;
+      preload_list = value;
     } else if (key.size() >= 3 && key[0] == 'L' && key[1] == 'D' &&
                key[2] == '_' && !value.empty()) {
       rejected = key;

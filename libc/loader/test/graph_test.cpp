@@ -1108,6 +1108,68 @@ extern "C" int main() {
   CHECK(waitpid(child, &status, 0) == child && status == 0);
   CHECK(startup_tests() == 0);
   {
+    Library executable(ImageRole::MainPIE), a, b, regular, dependency;
+    executable.need("regular.so");
+    regular.need("A.so");
+    a.need("dep.so");
+    b.need("dep.so");
+    MappedRegion regions[] = {{0, Bytes(executable.bytes, page)},
+                             {page, Bytes(executable.bytes + page, page)},
+                             {2 * page, Bytes(executable.bytes + 2 * page, page)}};
+    ElfImage image;
+    CHECK(ElfImage::open_mapped(regions, 0, 64, ImageRole::MainPIE, bias, page,
+                                image) == ElfError::None);
+    files[0] = {"/lib/A.so", &a, {2, 1, 0}};
+    files[1] = {"/lib/alias.so", &a, {2, 1, 0}};
+    files[2] = {"/lib/B.so", &b, {3, 1, 0}};
+    files[3] = {"/lib/regular.so", &regular, {4, 1, 0}};
+    files[4] = {"/lib/dep.so", &dependency, {5, 1, 0}};
+    file_count = 5;
+    const Bytes env[] = {text("LD_PRELOAD= :$ORIGIN/A.so:: B.so alias.so :")};
+    SearchEnvironment environment;
+    CHECK(!environment.parse(false, env, text("/lib")));
+    start();
+    StartupGraph graph(page);
+    CHECK(!graph.build(image, nullptr, text("/lib/main"), environment).error);
+    const StartupGraph::Node *nodes[5];
+    unsigned n = 0;
+    for (auto *node = graph.scope(); node; node = node->next()) {
+      CHECK(n < 5);
+      nodes[n++] = node;
+    }
+    CHECK(n == 5 && graph.size() == 5 && mapped_files == 4);
+    for (unsigned i = 1; i < n; ++i)
+      CHECK(nodes[i]->file_identity()->inode == i + 1);
+    CHECK(nodes[0]->dependencies()->target == nodes[1]);
+    CHECK(nodes[0]->dependencies()->next->target == nodes[2]);
+    CHECK(nodes[0]->dependencies()->next->next->target == nodes[3]);
+    CHECK(!nodes[0]->dependencies()->next->next->next);
+    CHECK(nodes[1]->dependencies()->target == nodes[4]);
+    CHECK(nodes[2]->dependencies()->target == nodes[4]);
+    CHECK(nodes[3]->dependencies()->target == nodes[1]);
+    CHECK(!graph.reset() && !live() && !fd_live && opens == closes);
+    // Even a failure after an earlier preload was mapped rolls everything back.
+    const Bytes missing[] = {text("LD_PRELOAD=A.so:/missing.so")};
+    CHECK(!environment.parse(false, missing, text("/lib")));
+    start();
+    CHECK(graph.build(image, nullptr, text("/lib/main"), environment).error ==
+          -ENOENT);
+    CHECK(!graph.size() && !live() && !fd_live && opens == closes);
+    CHECK(!environment.parse(false, env, text("/lib")));
+    start();
+    file_count = 4;
+    CHECK(graph.build(image, nullptr, text("/lib/main"), environment).error ==
+          -ENOENT);
+    CHECK(!live() && !fd_live && opens == closes);
+    file_count = 5;
+    CHECK(!environment.parse(true, missing, text("/lib")));
+    start();
+    CHECK(!graph.build(image, nullptr, text("/lib/main"), environment).error);
+    CHECK(graph.size() == 4 && mapped_files == 3);
+    CHECK(!graph.reset() && !live() && !fd_live && opens == closes);
+  }
+
+  {
     // Unknown main identity cannot collide with a real all-zero file identity.
     // DSO aliases still deduplicate when main provenance is absent.
     Library anonymous(ImageRole::MainPIE), dependency;

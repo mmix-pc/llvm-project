@@ -157,6 +157,44 @@ MapResult StartupGraph::candidate(void *context, const char *path) {
   return {0, 0};
 }
 
+MapResult StartupGraph::preload(const SearchEnvironment &environment) {
+  // Seed the BFS queue before discovering any DT_NEEDED edges. The main image
+  // remains first, followed by distinct preloads in their specified order.
+  Bytes list = environment.preloads();
+  size_t cursor = 0;
+  while (cursor < list.size()) {
+    while (cursor < list.size() && (list[cursor] == ':' || list[cursor] == ' '))
+      ++cursor;
+    size_t first = cursor;
+    while (cursor < list.size() && list[cursor] != ':' && list[cursor] != ' ')
+      ++cursor;
+    if (first == cursor)
+      break;
+    Request request{this, head};
+    MapResult result = DependencySearch::resolve(
+        list.subspan(first, cursor - first), search_object(*head), {},
+        environment, candidate, &request);
+    if (result.error || result.cleanup_error)
+      return result;
+    bool known = request.found == head;
+    for (const auto *edge = head->edges; edge; edge = edge->next)
+      known |= edge->target == request.found;
+    if (known)
+      continue;
+    void *storage;
+    long error = arena.allocate(sizeof(Edge), alignof(Edge), storage);
+    if (error)
+      return {error, 0};
+    auto *edge = new (storage) Edge{request.found, nullptr};
+    if (head->edge_tail)
+      head->edge_tail->next = edge;
+    else
+      head->edges = edge;
+    head->edge_tail = edge;
+  }
+  return {0, 0};
+}
+
 MapResult StartupGraph::discover(const SearchEnvironment &environment) {
   // Appending newly discovered nodes while advancing this list is the BFS
   // queue. Parent links form the first-discovery tree, not dependency edges.
@@ -234,7 +272,9 @@ MapResult StartupGraph::build(const ElfImage &main, const FileIdentity *identity
     return {error, reset()};
   head = tail = root;
   count = 1;
-  MapResult result = discover(environment);
+  MapResult result = preload(environment);
+  if (!result.error && !result.cleanup_error)
+    result = discover(environment);
   if (result.error || result.cleanup_error) {
     long cleanup = reset();
     if (!result.cleanup_error)

@@ -213,11 +213,28 @@ directories remain eligible. Direct dependency names requiring an unknown
 ORIGIN fail without trying a different pathname. Unknown tokens remain errors,
 including tokens after an unavailable ORIGIN in the same element.
 
-Secure startup is rejected before reading environment strings. LD_LIBRARY_PATH
-is the only supported nonempty loader environment setting. Nonempty LD_PRELOAD
-and other LD_ settings are rejected; the parser exposes the rejected setting
-for diagnostics. Duplicate LD_LIBRARY_PATH entries are rejected, ordinary
-non-loader variables are ignored, and empty loader settings have no effect.
+Secure startup ignores loader environment settings before interpreting them and
+removes dangerous entries from the environment delivered to the application.
+Ordinary startup supports nonempty LD_LIBRARY_PATH and LD_PRELOAD; other
+nonempty LD_ settings are rejected. Duplicate occurrences of either supported
+key are rejected, ordinary variables are ignored, and empty values have no effect.
+
+LD_PRELOAD is split on ASCII spaces and colons, ignoring empty elements, with
+no quoting or escaping. Each name uses the main executable's dependency search
+policy and ORIGIN expansion. The global lookup order is main first, then distinct
+preload objects in list order, followed by breadth-first dependencies. File
+identity deduplication also applies to aliases and later DT_NEEDED references.
+Preloads participate in startup relocation, TLS, dependency-first initialization,
+finalization and permanent runtime global scope. Main definitions still take
+precedence; symbol visibility/version rules remain unchanged. Interposition
+applies to dynamic symbol references, not calls already inlined or folded by
+the compiler (use -fsemantic-interposition when required). Changes to the
+variable after startup do not load further objects.
+
+Any preload or dependency admission failure aborts startup and rolls back owned
+mappings before running constructors. Unlike glibc, unavailable preloads are not
+warned about and skipped. Secure execution does not admit even bare preload
+names. No /etc/ld.so.preload file or loader command-line preload option is read.
 
 A slash-containing expanded name is attempted directly, including an explicitly
 relative pathname. Otherwise, a requester without RUNPATH searches its RPATH
@@ -234,8 +251,7 @@ elements are preflighted before attempting any candidate. ENOENT/ENOTDIR and
 EACCES permit continued search, with EACCES preserved if no candidate succeeds.
 Other errors and any cleanup error stop immediately. The production adapter
 uses DsoMapping; the candidate callback also exposes the selected spelling to
-later graph bookkeeping. No cache, hardware-capability directory or preload
-provider is consulted. Native model tests establish this selection/error policy,
+later graph bookkeeping. No cache or hardware-capability directory is consulted. Native model tests establish this selection/error policy,
 not installed target filesystem or startup execution.
 
 ## Startup Dependency Graph
