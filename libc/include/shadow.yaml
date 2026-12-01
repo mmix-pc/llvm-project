@@ -43,3 +43,9 @@ functions:
     arguments:
       - type: const struct spwd *
       - type: FILE *
+  - name: lckpwdf
+    return_type: int
+    arguments: []
+  - name: ulckpwdf
+    return_type: int
+    arguments: []

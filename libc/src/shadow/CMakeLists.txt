@@ -1,3 +1,8 @@
+add_subdirectory(linux)
+foreach(name lckpwdf ulckpwdf)
+  add_entrypoint_object(${name} ALIAS DEPENDS .linux.${name})
+endforeach()
+
 if(NOT TARGET libc.src.__support.File.file OR NOT TARGET libc.src.__support.File.platform_file)
   return()
 endif()

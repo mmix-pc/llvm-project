@@ -1,4 +1,8 @@
 add_custom_target(libc_shadow_unittests)
+add_libc_test(password_lock_test C_TEST SUITE libc_shadow_unittests
+  SRCS password_lock_test.cpp
+  DEPENDS libc.hdr.errno_macros libc.hdr.types.struct_timespec
+    libc.src.__support.CPP.atomic libc.src.__support.CPP.limits)
 if(NOT TARGET libc.src.shadow.lookup)
   return()
 endif()
