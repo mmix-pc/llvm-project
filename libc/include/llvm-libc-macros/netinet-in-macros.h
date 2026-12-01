@@ -188,6 +188,15 @@ __llvm_libc_in6_multicast_scope(const struct in6_addr *__address,
          (__address->s6_addr[1] & 0xf) == __scope;
 }
 
+static inline int __llvm_libc_in6_equal(const struct in6_addr *__a,
+                                        const struct in6_addr *__b) {
+  for (unsigned __i = 0; __i < 16; ++__i)
+    if (__a->s6_addr[__i] != __b->s6_addr[__i])
+      return 0;
+  return 1;
+}
+
+#define IN6_ARE_ADDR_EQUAL(a, b) (__llvm_libc_in6_equal((a), (b)))
 #define IN6_IS_ADDR_UNSPECIFIED(a) (__llvm_libc_in6_unspecified((a)))
 #define IN6_IS_ADDR_LOOPBACK(a) (__llvm_libc_in6_loopback((a)))
 #define IN6_IS_ADDR_MULTICAST(a) (__llvm_libc_in6_multicast((a)))

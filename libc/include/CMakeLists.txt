@@ -1448,6 +1448,7 @@ add_header_macro(
   DEPENDS
     .llvm_libc_common_h
     .llvm-libc-macros.net_if_macros
+    .llvm-libc-types.struct_ifconf
     .llvm-libc-types.struct_if_nameindex
     .llvm-libc-types.struct_ifreq
 )
@@ -1693,7 +1694,6 @@ if(NOT LLVM_LIBC_FULL_BUILD)
   # We don't install headers in non-fullbuild mode.
   return()
 endif()
-
 
 function(get_all_install_header_targets out_var)
   set(all_deps ${ARGN})

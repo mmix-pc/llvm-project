@@ -926,6 +926,7 @@ foreach(language IN ITEMS c cpp)
     SUITE libc_include_tests
     SRCS linux_interface_macros_test.${language}
     DEPENDS libc.include.llvm-libc-macros.sys_time_macros
+            libc.include.llvm-libc-macros.netinet_in_macros
             libc.include.llvm-libc-types.struct_timeval
   )
 endforeach()
