@@ -15,6 +15,9 @@ set(MMIX_CORE_ENTRYPOINTS
   libc.src.ndbm.dbm_open
   libc.src.ndbm.dbm_store
   libc.src.search.hcreate
+  libc.src.search.hcreate_r
+  libc.src.search.hsearch_r
+  libc.src.search.hdestroy_r
   libc.src.search.hdestroy
   libc.src.search.hsearch
   libc.src.search.lfind
@@ -23,6 +26,8 @@ set(MMIX_CORE_ENTRYPOINTS
   libc.src.search.tfind
   libc.src.search.tdelete
   libc.src.search.twalk
+  libc.src.search.twalk_r
+  libc.src.search.tdestroy
   libc.src.search.insque
   libc.src.search.remque
   libc.src.string.explicit_bzero
