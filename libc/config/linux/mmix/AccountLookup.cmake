@@ -30,6 +30,8 @@ set(MMIX_ACCOUNT_LOOKUP_ENTRYPOINTS
   libc.src.grp.fgetgrent_r
   libc.src.grp.putgrent
   libc.src.grp.getgrouplist
+  libc.src.shadow.lckpwdf
+  libc.src.shadow.ulckpwdf
   libc.src.shadow.getspnam
   libc.src.shadow.fgetspent
   libc.src.shadow.fgetspent_r
