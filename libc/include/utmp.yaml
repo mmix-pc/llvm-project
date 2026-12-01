@@ -90,3 +90,8 @@ functions:
     arguments:
       - type: const char *
       - type: const struct utmp *
+  - name: login_tty
+    noexcept: false
+    return_type: int
+    arguments:
+      - type: int

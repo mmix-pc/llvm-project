@@ -1,6 +1,9 @@
 option(LIBC_MMIX_BUILD_TERMIOS "Build Linux terminal attribute and speed providers" OFF)
 if(LIBC_MMIX_BUILD_TERMIOS)
   list(APPEND TARGET_LIBC_ENTRYPOINTS
+    libc.src.pty.openpty
+    libc.src.pty.login_tty
+    libc.src.pty.forkpty
     libc.src.stdlib.posix_openpt
     libc.src.stdlib.grantpt
     libc.src.stdlib.unlockpt

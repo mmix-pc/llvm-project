@@ -12,6 +12,7 @@ endif()
 set(LIBC_MMIX_BUILD_TERMIOS ON)
 include(${SOURCE}/libc/config/linux/mmix/Termios.cmake)
 set(expected sentinel
+  libc.src.pty.openpty libc.src.pty.login_tty libc.src.pty.forkpty
   libc.src.stdlib.posix_openpt libc.src.stdlib.grantpt libc.src.stdlib.unlockpt
   libc.src.stdlib.ptsname libc.src.stdlib.ptsname_r
   libc.src.termios.tcgetattr libc.src.termios.tcsetattr libc.src.termios.tcgetsid
@@ -27,11 +28,22 @@ if(NOT "${TARGET_LIBC_ENTRYPOINTS}" STREQUAL "${expected}")
   message(FATAL_ERROR "unexpected termios provider surface")
 endif()
 include(${SOURCE}/libc/config/linux/mmix/headers.txt)
-if(NOT "libc.include.termios" IN_LIST TARGET_PUBLIC_HEADERS)
-  message(FATAL_ERROR "termios providers require their public header")
-endif()
+foreach(header IN ITEMS termios pty utmp)
+  if(NOT "libc.include.${header}" IN_LIST TARGET_PUBLIC_HEADERS)
+    message(FATAL_ERROR "terminal providers require ${header}.h")
+  endif()
+endforeach()
 set(LIBC_MMIX_BUILD_TERMIOS OFF)
 include(${SOURCE}/libc/config/linux/mmix/headers.txt)
 if("libc.include.termios" IN_LIST TARGET_PUBLIC_HEADERS)
   message(FATAL_ERROR "default header surface changed")
+endif()
+
+if("libc.include.pty" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "PTY header must follow terminal provider selection")
+endif()
+set(LIBC_MMIX_BUILD_USER_ACCOUNTING ON)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if("libc.include.pty" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "user accounting must not select the PTY header")
 endif()

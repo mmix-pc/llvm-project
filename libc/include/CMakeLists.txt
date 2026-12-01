@@ -1700,6 +1700,11 @@ endif()
 add_header_macro(lastlog ../libc/include/lastlog.yaml lastlog.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_lastlog .utmp)
 
+add_header_macro(pty ../libc/include/pty.yaml pty.h
+  DEPENDS .llvm_libc_common_h .llvm-libc-types.pid_t
+    .llvm-libc-types.struct_termios .llvm-libc-types.struct_winsize
+    .termios .sys_ioctl)
+
 function(get_all_install_header_targets out_var)
   set(all_deps ${ARGN})
   foreach(target IN LISTS ARGN)

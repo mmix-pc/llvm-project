@@ -1,0 +1,25 @@
+header: pty.h
+standards: [bsd]
+public_includes: [termios.h, sys/ioctl.h]
+types:
+  - type_name: pid_t
+  - type_name: struct_termios
+  - type_name: struct_winsize
+functions:
+  - name: openpty
+    noexcept: false
+    return_type: int
+    arguments:
+      - type: int *
+      - type: int *
+      - type: char *
+      - type: const struct termios *
+      - type: const struct winsize *
+  - name: forkpty
+    noexcept: false
+    return_type: pid_t
+    arguments:
+      - type: int *
+      - type: char *
+      - type: const struct termios *
+      - type: const struct winsize *
