@@ -1567,3 +1567,7 @@ add_proxy_header_library(fpos64_t HDRS fpos64_t.h FULL_BUILD_DEPENDS libc.includ
 add_proxy_header_library(off64_t HDRS off64_t.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.off64_t)
 
 add_proxy_header_library(res_state HDRS res_state.h FULL_BUILD_DEPENDS libc.include.llvm-libc-types.res_state)
+
+add_proxy_header_library(struct_utimbuf HDRS struct_utimbuf.h
+  FULL_BUILD_DEPENDS libc.include.llvm-libc-types.struct_utimbuf
+    libc.include.utime)

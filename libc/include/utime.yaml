@@ -1,0 +1,14 @@
+header: utime.h
+standards: [posix]
+macros: []
+types:
+  - type_name: time_t
+  - type_name: struct_utimbuf
+enums: []
+objects: []
+functions:
+  - name: utime
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: const struct utimbuf *

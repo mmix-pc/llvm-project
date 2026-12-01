@@ -903,3 +903,5 @@ add_type_header(__clone_func_t HDR __clone_func_t.h)
 
 add_header(struct_ifconf HDR struct_ifconf.h DEPENDS .struct_ifreq)
 add_header(struct_lastlog HDR struct_lastlog.h DEPENDS .time_t)
+
+add_header(struct_utimbuf HDR struct_utimbuf.h DEPENDS .time_t)

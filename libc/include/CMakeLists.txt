@@ -1692,6 +1692,10 @@ add_header_macro(sys_eventfd ../libc/include/sys/eventfd.yaml sys/eventfd.h
 add_header_macro(sys_timerfd ../libc/include/sys/timerfd.yaml sys/timerfd.h
   DEPENDS .llvm_libc_common_h .llvm-libc-macros.sys_timerfd_macros .llvm-libc-macros.time_macros .llvm-libc-types.clockid_t .llvm-libc-types.struct_itimerspec)
 
+add_header_macro(utime ../libc/include/utime.yaml utime.h
+  DEPENDS .llvm_libc_common_h .llvm-libc-types.time_t
+    .llvm-libc-types.struct_utimbuf)
+
 if(NOT LLVM_LIBC_FULL_BUILD)
   # We don't install headers in non-fullbuild mode.
   return()
