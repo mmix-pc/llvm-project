@@ -40,3 +40,5 @@ add_subdirectory(timerfd)
 add_subdirectory(quota)
 
 add_subdirectory(eventfd)
+
+add_subdirectory(fanotify)

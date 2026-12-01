@@ -1,0 +1,21 @@
+header: sys/fanotify.h
+standards: [linux]
+macros:
+  - macro_name: FAN_ACCESS
+    macro_header: sys-fanotify-macros.h
+public_includes: [stdint.h]
+types: []
+functions:
+  - name: fanotify_init
+    return_type: int
+    arguments:
+      - type: unsigned int
+      - type: unsigned int
+  - name: fanotify_mark
+    return_type: int
+    arguments:
+      - type: int
+      - type: unsigned int
+      - type: uint64_t
+      - type: int
+      - type: const char *

@@ -634,3 +634,5 @@ add_macro_header(sys_quota_macros HDR sys-quota-macros.h)
 add_macro_header(sys_eventfd_macros HDR sys-eventfd-macros.h DEPENDS .fcntl_macros)
 
 add_macro_header(sys_uio_macros HDR sys-uio-macros.h)
+
+add_macro_header(sys_fanotify_macros HDR sys-fanotify-macros.h)

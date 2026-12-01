@@ -4,6 +4,8 @@ if(NOT LIBC_MMIX_BUILD_FILESYSTEM)
 endif()
 
 set(MMIX_FILESYSTEM_ENTRYPOINTS
+  libc.src.sys.fanotify.fanotify_init
+  libc.src.sys.fanotify.fanotify_mark
   libc.src.sys.quota.quotactl
   libc.src.sys.file.flock
   libc.src.sys.inotify.inotify_init

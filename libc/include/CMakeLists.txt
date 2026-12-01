@@ -1700,6 +1700,10 @@ endif()
 add_header_macro(lastlog ../libc/include/lastlog.yaml lastlog.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_lastlog .utmp)
 
+add_header_macro(sys_fanotify ../libc/include/sys/fanotify.yaml sys/fanotify.h
+  DEPENDS .llvm_libc_common_h .stdint
+          .llvm-libc-macros.sys_fanotify_macros)
+
 add_header_macro(pty ../libc/include/pty.yaml pty.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.pid_t
     .llvm-libc-types.struct_termios .llvm-libc-types.struct_winsize
