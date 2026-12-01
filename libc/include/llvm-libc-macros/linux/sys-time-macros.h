@@ -14,40 +14,40 @@
 #define ITIMER_VIRTUAL 1
 #define ITIMER_PROF 2
 
-// Add two timevals and put the result in timeval_ptr_result. If the resulting
-// usec value is greater than 999,999 then the microseconds are turned into full
-// seconds (1,000,000 is subtracted from usec and 1 is added to sec).
-#define timeradd(timeval_ptr_a, timeval_ptr_b, timeval_ptr_result)             \
-  (timeval_ptr_result)->tv_sec =                                               \
-      (timeval_ptr_a)->tv_sec + (timeval_ptr_b)->tv_sec +                      \
-      (((timeval_ptr_a)->tv_usec + (timeval_ptr_b)->tv_usec) >= 1000000 ? 1    \
-                                                                        : 0);  \
-  (timeval_ptr_result)->tv_usec =                                              \
-      (timeval_ptr_a)->tv_usec + (timeval_ptr_b)->tv_usec -                    \
-      (((timeval_ptr_a)->tv_usec + (timeval_ptr_b)->tv_usec) >= 1000000        \
-           ? 1000000                                                           \
-           : 0);
+// Arithmetic requires normalized timeval operands. Save both components before
+// writing so that the result may alias either operand. As with timercmp,
+// callers must not pass expressions with side effects.
+#define timeradd(a, b, result)                                                 \
+  do {                                                                         \
+    __typeof__((result)->tv_sec) __sec = (a)->tv_sec + (b)->tv_sec;            \
+    __typeof__((result)->tv_usec) __usec = (a)->tv_usec + (b)->tv_usec;        \
+    if (__usec >= 1000000) {                                                   \
+      ++__sec;                                                                 \
+      __usec -= 1000000;                                                       \
+    }                                                                          \
+    (result)->tv_sec = __sec;                                                  \
+    (result)->tv_usec = __usec;                                                \
+  } while (0)
 
-// Subtract two timevals and put the result in timeval_ptr_result. If the
-// resulting usec value is less than 0 then 1,000,000 is added to usec and 1 is
-// subtracted from sec.
-#define timersub(timeval_ptr_a, timeval_ptr_b, timeval_ptr_result)             \
-  (timeval_ptr_result)->tv_sec =                                               \
-      (timeval_ptr_a)->tv_sec - (timeval_ptr_b)->tv_sec -                      \
-      (((timeval_ptr_a)->tv_usec - (timeval_ptr_b)->tv_usec) < 0 ? 1 : 0);     \
-  (timeval_ptr_result)->tv_usec =                                              \
-      (timeval_ptr_a)->tv_usec - (timeval_ptr_b)->tv_usec +                    \
-      (((timeval_ptr_a)->tv_usec - (timeval_ptr_b)->tv_usec) < 0 ? 1000000     \
-                                                                 : 0);
+#define timersub(a, b, result)                                                 \
+  do {                                                                         \
+    __typeof__((result)->tv_sec) __sec = (a)->tv_sec - (b)->tv_sec;            \
+    __typeof__((result)->tv_usec) __usec = (a)->tv_usec - (b)->tv_usec;        \
+    if (__usec < 0) {                                                          \
+      --__sec;                                                                 \
+      __usec += 1000000;                                                       \
+    }                                                                          \
+    (result)->tv_sec = __sec;                                                  \
+    (result)->tv_usec = __usec;                                                \
+  } while (0)
 
-// Reset a timeval to the epoch.
-#define timerclear(timeval_ptr)                                                \
-  (timeval_ptr)->tv_sec = 0;                                                   \
-  (timeval_ptr)->tv_usec = 0;
+#define timerclear(value)                                                      \
+  do {                                                                         \
+    (value)->tv_sec = 0;                                                       \
+    (value)->tv_usec = 0;                                                      \
+  } while (0)
 
-// Determine if a timeval is set to the epoch.
-#define timerisset(timeval_ptr)                                                \
-  (timeval_ptr)->tv_sec != 0 || (timeval_ptr)->tv_usec != 0;
+#define timerisset(value) ((value)->tv_sec != 0 || (value)->tv_usec != 0)
 
 // Compare two timevals using CMP.
 #define timercmp(timeval_ptr_a, timeval_ptr_b, CMP)                            \

@@ -918,3 +918,14 @@ add_libc_test(
   COMPILE_OPTIONS -std=c17 -pedantic-errors
   DEPENDS libc.include.pthread
 )
+
+foreach(language IN ITEMS c cpp)
+  add_libc_test(
+    linux_interface_macros_${language}_test
+    C_TEST
+    SUITE libc_include_tests
+    SRCS linux_interface_macros_test.${language}
+    DEPENDS libc.include.llvm-libc-macros.sys_time_macros
+            libc.include.llvm-libc-types.struct_timeval
+  )
+endforeach()
