@@ -1389,6 +1389,7 @@ add_header_macro(
   ../libc/include/sys/uio.yaml
   sys/uio.h
   DEPENDS
+    .llvm-libc-types.pid_t
     .llvm_libc_common_h
     .llvm-libc-types.struct_iovec
     .llvm-libc-types.size_t

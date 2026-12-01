@@ -48,6 +48,8 @@ set(MMIX_FILESYSTEM_ENTRYPOINTS
   libc.src.unistd.closefrom
   libc.src.unistd.getdtablesize
   libc.src.unistd.get_current_dir_name
+  libc.src.sys.uio.process_vm_readv
+  libc.src.sys.uio.process_vm_writev
   libc.src.sys.uio.preadv
   libc.src.sys.uio.pwritev
   libc.src.sys.uio.preadv2

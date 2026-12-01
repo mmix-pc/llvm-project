@@ -21,6 +21,7 @@ macros:
   - macro_name: RWF_NOSIGNAL
     macro_header: sys-uio-macros.h
 types:
+  - type_name: pid_t
   - type_name: off64_t
   - type_name: off_t
   - type_name: size_t
@@ -126,3 +127,23 @@ functions:
     - type: int
     - type: off64_t
     - type: int
+  - name: process_vm_readv
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: pid_t
+      - type: const struct iovec *
+      - type: unsigned long
+      - type: const struct iovec *
+      - type: unsigned long
+      - type: unsigned long
+  - name: process_vm_writev
+    standards: [gnu]
+    return_type: ssize_t
+    arguments:
+      - type: pid_t
+      - type: const struct iovec *
+      - type: unsigned long
+      - type: const struct iovec *
+      - type: unsigned long
+      - type: unsigned long

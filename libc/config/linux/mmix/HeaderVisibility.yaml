@@ -755,6 +755,8 @@ sys/uio.h:
   types:
     off64_t: __LIBC_USE_LARGEFILE64
   functions:
+    process_vm_readv: __LIBC_USE_GNU
+    process_vm_writev: __LIBC_USE_GNU
     preadv64: __LIBC_USE_LARGEFILE64
     pwritev64: __LIBC_USE_LARGEFILE64
     preadv64v2: __LIBC_USE_GNU
