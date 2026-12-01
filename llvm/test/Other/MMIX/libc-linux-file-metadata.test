@@ -10,13 +10,17 @@ include(${SOURCE}/libc/config/linux/mmix/FileMetadata.cmake)
 if(NOT "${TARGET_LIBC_ENTRYPOINTS}" STREQUAL "sentinel")
   message(FATAL_ERROR "metadata providers must be opt-in")
 endif()
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if("libc.include.utime" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "utime header must follow metadata selection")
+endif()
 set(LIBC_MMIX_BUILD_FILE_METADATA ON)
 include(${SOURCE}/libc/config/linux/mmix/FileMetadata.cmake)
 list(LENGTH TARGET_LIBC_ENTRYPOINTS count)
-if(NOT count EQUAL 8)
+if(NOT count EQUAL 9)
   message(FATAL_ERROR "unexpected metadata provider selection")
 endif()
-foreach(entry libc.src.sys.stat.utimensat libc.src.sys.sysmacros.major
+foreach(entry libc.src.utime.utime libc.src.sys.stat.utimensat libc.src.sys.sysmacros.major
               libc.src.sys.sysmacros.minor libc.src.sys.sysmacros.makedev
               libc.src.sys.sysmacros.gnu_dev_major
               libc.src.sys.sysmacros.gnu_dev_minor
@@ -25,6 +29,11 @@ foreach(entry libc.src.sys.stat.utimensat libc.src.sys.sysmacros.major
     message(FATAL_ERROR "missing metadata provider: ${entry}")
   endif()
 endforeach()
+
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if(NOT "libc.include.utime" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "missing utime header")
+endif()
 
 #--- run.py
 import pathlib
@@ -42,7 +51,7 @@ for opt in ("0", "2"):
         "-o", str(root / ("target-O" + opt + ".o"))], check=True)
     if len(sys.argv) == 4:
         exe = root / ("native-O" + opt)
-        subprocess.run([sys.argv[3], *common, "-O" + opt, "-include",
+        subprocess.run([sys.argv[3], *common, "-fhosted", "-O" + opt, "-include",
             str(root / "native-boundary.h"), str(root / "semantics.cpp"),
             "-o", str(exe)], check=True)
         subprocess.run([str(exe)], check=True, timeout=30)
@@ -74,6 +83,7 @@ for opt in ("0", "2"):
 
 #--- semantics.cpp
 #include "src/sys/stat/linux/utimensat.cpp"
+#include "src/utime/linux/utime.cpp"
 #include "src/sys/stat/linux/mmix/futimens.cpp"
 #include "src/sys/sysmacros/linux/major.cpp"
 #include "src/sys/sysmacros/linux/minor.cpp"
@@ -89,9 +99,15 @@ static void require(bool ok) { if (!ok) __builtin_trap(); }
 static long reply, args[6];
 static unsigned long number;
 static unsigned calls;
+static timespec captured[2];
 extern "C" long __llvm_libc_mmix_syscall(unsigned long n, long a, long b,
                                         long c, long d, long e, long f) {
   number = n; ++calls;
+  if (n == SYS_utimensat && c) {
+    const auto *times = reinterpret_cast<const timespec *>(c);
+    captured[0] = times[0];
+    captured[1] = times[1];
+  }
   args[0] = a; args[1] = b; args[2] = c;
   args[3] = d; args[4] = e; args[5] = f;
   return reply;
@@ -113,7 +129,19 @@ int main() {
     require(futimens(42, stamps) == (error ? -1 : 0));
     require(args[0] == 42 && args[1] == 0 && args[2] == reinterpret_cast<long>(stamps) && args[3] == 0);
   }
+  const utimbuf legacy = {-123, 5000000000LL};
+  for (int error : errors) {
+    reply = -error; libc_errno = 77;
+    unsigned before = calls;
+    require(utime(path, &legacy) == (error ? -1 : 0));
+    require(calls == before + 1 && number == SYS_utimensat);
+    require(args[0] == AT_FDCWD && args[1] == reinterpret_cast<long>(path) && args[3] == 0);
+    require(captured[0].tv_sec == legacy.actime && captured[0].tv_nsec == 0);
+    require(captured[1].tv_sec == legacy.modtime && captured[1].tv_nsec == 0);
+    require(int(libc_errno) == (error ? error : 77));
+  }
   reply = 0;
+  require(utime(path, nullptr) == 0 && args[2] == 0 && args[3] == 0);
   require(utimensat(42, path, nullptr, 0) == 0 && args[2] == 0);
   reply = -EFAULT;
   require(utimensat(-1, reinterpret_cast<const char *>(-1L), nullptr, -1) == -1);

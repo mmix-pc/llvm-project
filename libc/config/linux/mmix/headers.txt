@@ -163,7 +163,7 @@ if(LIBC_MMIX_BUILD_FILESYSTEM)
     libc.include.sys_statvfs)
 endif()
 if(LIBC_MMIX_BUILD_FILE_METADATA)
-  list(APPEND TARGET_PUBLIC_HEADERS libc.include.sys_stat libc.include.sys_sysmacros
+  list(APPEND TARGET_PUBLIC_HEADERS libc.include.utime libc.include.sys_stat libc.include.sys_sysmacros
     libc.include.fcntl)
 endif()
 if(LIBC_MMIX_BUILD_TIME)
