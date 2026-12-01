@@ -1509,6 +1509,7 @@ add_header_macro(shadow ../libc/include/shadow.yaml shadow.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_spwd .llvm-libc-types.size_t .llvm-libc-types.FILE)
 add_header_macro(utmp ../libc/include/utmp.yaml utmp.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_utmp
+    .llvm-libc-types.struct_lastlog
     .llvm-libc-macros.utmp_macros)
 add_header_macro(utmpx ../libc/include/utmpx.yaml utmpx.h
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_utmpx
@@ -1695,6 +1696,9 @@ if(NOT LLVM_LIBC_FULL_BUILD)
   # We don't install headers in non-fullbuild mode.
   return()
 endif()
+
+add_header_macro(lastlog ../libc/include/lastlog.yaml lastlog.h
+  DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_lastlog .utmp)
 
 function(get_all_install_header_targets out_var)
   set(all_deps ${ARGN})

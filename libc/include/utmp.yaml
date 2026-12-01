@@ -49,6 +49,7 @@ macros:
   - macro_name: ut_addr
     macro_header: utmp-macros.h
 types:
+  - type_name: struct_lastlog
   - type_name: struct_utmp
 functions:
   - name: setutent

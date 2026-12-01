@@ -11,6 +11,10 @@
 
 #include "utmpx-macros.h"
 
+#ifndef _PATH_LASTLOG
+#define _PATH_LASTLOG "/var/log/lastlog"
+#endif
+
 #define UTMP_FILE _PATH_UTMP
 #define UTMP_FILENAME _PATH_UTMP
 #define WTMP_FILE _PATH_WTMP

@@ -1,0 +1,7 @@
+header: lastlog.h
+standards: [bsd]
+public_includes: [utmp.h]
+types:
+  - type_name: struct_lastlog
+macros: []
+functions: []
