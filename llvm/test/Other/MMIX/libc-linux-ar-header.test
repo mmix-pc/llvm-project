@@ -1,0 +1,44 @@
+# REQUIRES: mmix-registered-target
+# RUN: split-file %s %t
+# RUN: cmake -DSOURCE=%S/../../../.. -P %t/check.cmake
+# RUN: clang -cc1 -triple mmix-unknown-linux -x c -std=c17 -fsyntax-only -I %S/../../../.. %t/layout.c
+# RUN: clang -cc1 -triple mmix-unknown-linux -x c++ -std=c++17 -fsyntax-only -I %S/../../../.. %t/layout.c
+
+#--- check.cmake
+cmake_minimum_required(VERSION 3.20)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if("libc.include.ar" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "ar header must follow the Unix or command selection")
+endif()
+set(LIBC_MMIX_ENABLE_UNIX_HEADERS ON)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if(NOT "libc.include.ar" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "Unix headers must include ar")
+endif()
+set(LIBC_MMIX_ENABLE_UNIX_HEADERS OFF)
+set(LIBC_MMIX_BUILD_COMMAND_UTILITIES ON)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if(NOT "libc.include.ar" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "command headers must include ar")
+endif()
+
+#--- layout.c
+#include "libc/include/llvm-libc-types/struct_ar_hdr.h"
+#include "libc/include/llvm-libc-types/struct_ar_hdr.h"
+#ifdef __cplusplus
+#define ASSERT static_assert
+#else
+#define ASSERT _Static_assert
+#endif
+#define FIELD(name, offset, width) \
+  ASSERT(__builtin_offsetof(struct ar_hdr, name) == offset, "offset"); \
+  ASSERT(sizeof(((struct ar_hdr *)0)->name) == width, "width")
+ASSERT(sizeof(struct ar_hdr) == 60, "header size");
+ASSERT(__alignof__(struct ar_hdr) == 1, "byte alignment");
+FIELD(ar_name, 0, 16);
+FIELD(ar_date, 16, 12);
+FIELD(ar_uid, 28, 6);
+FIELD(ar_gid, 34, 6);
+FIELD(ar_mode, 40, 8);
+FIELD(ar_size, 48, 10);
+FIELD(ar_fmag, 58, 2);

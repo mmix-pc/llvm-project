@@ -29,7 +29,7 @@ if(LIBC_MMIX_ENABLE_UNIX_HEADERS)
   # Install the public compilation contract even when a facility's runtime is
   # not selected. Compiler-owned C headers remain in Clang's resource directory.
   list(APPEND TARGET_PUBLIC_HEADERS
-    libc.include.aio libc.include.assert libc.include.complex libc.include.cpio
+    libc.include.aio libc.include.ar libc.include.assert libc.include.complex libc.include.cpio
     libc.include.ctype libc.include.dirent libc.include.dlfcn libc.include.elf
     libc.include.link libc.include.fcntl
     libc.include.fenv libc.include.fmtmsg libc.include.ftw libc.include.glob
@@ -106,7 +106,7 @@ if(LIBC_MMIX_BUILD_TEXT_EXTENSIONS)
   list(APPEND TARGET_PUBLIC_HEADERS libc.include.stdio libc.include.string)
 endif()
 if(LIBC_MMIX_BUILD_COMMAND_UTILITIES)
-  list(APPEND TARGET_PUBLIC_HEADERS libc.include.err)
+  list(APPEND TARGET_PUBLIC_HEADERS libc.include.ar libc.include.err)
   list(APPEND TARGET_PUBLIC_HEADERS libc.include.libgen libc.include.stdio
     libc.include.sys_stat libc.include.sys_time)
 endif()
