@@ -98,6 +98,9 @@ add_header_macro(
     .llvm-libc-types.locale_t
 )
 
+add_header_macro(ar ../libc/include/ar.yaml ar.h
+  DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_ar_hdr)
+
 add_header_macro(
   tar
   ../libc/include/tar.yaml
