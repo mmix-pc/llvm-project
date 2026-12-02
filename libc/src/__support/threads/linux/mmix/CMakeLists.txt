@@ -209,8 +209,8 @@ if(LIBC_MMIX_ENABLE_STATIC_TLS)
     add_object_library(
       credentials
       SRCS credentials.cpp
-      HDRS credentials.h
-      DEPENDS .lifecycle libc.src.errno.errno libc.hdr.errno_macros
+      HDRS credentials.h ../thread_sync_operation.h
+      DEPENDS .lifecycle libc.src.errno.errno libc.hdr.errno_macros libc.hdr.fcntl_macros
         libc.hdr.signal_macros libc.hdr.types.siginfo_t
         libc.src.signal.linux.mmix.kernel_sigaction
         libc.src.signal.linux.mmix.signal_trampoline

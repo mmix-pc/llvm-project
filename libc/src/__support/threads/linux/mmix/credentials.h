@@ -13,6 +13,9 @@
 #include <stdint.h>
 
 namespace LIBC_NAMESPACE_DECL {
+namespace internal {
+struct ThreadSyncOperation;
+}
 namespace mmix {
 struct ThreadControl;
 constexpr int CREDENTIAL_SIGNAL = 33;
@@ -41,6 +44,7 @@ void unregister_credentials(ThreadControl &);
 void restore_credentials_after_fork(ThreadControl &);
 bool prepare_credentials_fork();
 void finish_credentials_fork();
+long synchronize_threads(internal::ThreadSyncOperation &operation);
 long change_credentials(unsigned long number, long first, long second = 0,
                         long third = 0);
 } // namespace mmix
