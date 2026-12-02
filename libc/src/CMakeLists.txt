@@ -1,4 +1,5 @@
 add_subdirectory(__support)
+add_subdirectory(llvm-libc)
 
 add_subdirectory(arpa)
 add_subdirectory(complex)

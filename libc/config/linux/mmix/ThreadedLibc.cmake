@@ -96,6 +96,13 @@ if(LIBC_MMIX_BUILD_SHARED_LIBC)
     libc.src.dlfcn.dlclose libc.src.dlfcn.dladdr libc.src.dlfcn.dlinfo
     libc.src.link.dl_iterate_phdr)
 endif()
+
+if(LIBC_MMIX_BUILD_CANCELLATION_WINDOWS AND LIBC_MMIX_BUILD_UNWIND_ROOTS)
+  list(APPEND TARGET_LIBC_ENTRYPOINTS
+    libc.src.llvm-libc.__llvm_libc_thread_sync_query_v1
+    libc.src.llvm-libc.__llvm_libc_thread_sync_syscall6_v1)
+endif()
+
 set(TARGET_LLVMLIBC_ENTRYPOINTS ${TARGET_LIBC_ENTRYPOINTS})
 set(mmix_threaded_entrypoints ${TARGET_LIBC_ENTRYPOINTS})
 

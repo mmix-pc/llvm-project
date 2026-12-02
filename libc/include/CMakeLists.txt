@@ -1663,6 +1663,8 @@ add_header_macro(
 )
 
 if(LIBC_TARGET_ARCHITECTURE_IS_MMIX AND LIBC_TARGET_OS_IS_LINUX)
+  add_header(llvm_libc_thread_sync PUBLIC HDR llvm-libc/thread_sync.h
+    DEPENDS .stdint)
   include(${LIBC_SOURCE_DIR}/config/linux/mmix/UnixHeaders.cmake)
 endif()
 

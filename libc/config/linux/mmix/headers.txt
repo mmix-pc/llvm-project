@@ -1,6 +1,7 @@
 set(TARGET_PUBLIC_HEADERS
     libc.include.errno
     libc.include.features
+    libc.include.llvm_libc_thread_sync
     libc.include.limits
     # Public types/declarations do not enable signal or context providers.
     libc.include.signal
