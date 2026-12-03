@@ -105,3 +105,62 @@ without `__emutls_get_address` is rejected with instructions to update the SDK.
 Bootstrap and Generic/bare-metal builtins remain freestanding. Unchanged SDK
 updates keep the hosted resource archive instead of temporarily restoring the
 bootstrap archive and causing unnecessary links.
+
+## Tools running on MMIX Linux
+
+Use the same checkout to cross-build LLVM tools, Clang and LLD for a target
+root filesystem. This entry point builds host generators from that checkout
+and uses an existing SDK's compiler and MMIX Linux sysroot:
+
+```sh
+python3 llvm/utils/mmix/build-linux-native-tools.py \
+  --sdk '<sdk-prefix>' \
+  --build-dir '<native-tools-build-dir>' \
+  --prefix '<native-tools-package-dir>'
+```
+
+The output is an independent rootfs-relative package (`usr/bin`, `usr/lib`,
+headers and support resources), with MMIX executables and a separate ownership
+manifest at `usr/share/mmix/linux-native-tools.json`. Do not use a live rootfs
+as the package prefix. The rootfs assembler supplies matching Linux UAPI and
+libc/C++ development/runtime files from the SDK; this command supplies the
+compiler tools, Clang resource headers and compiler-rt resources. Target Clang
+uses the guest `/` sysroot, not an embedded host SDK path. SDK and target Clang
+resource versions must match. LLDB/Python in the SDK are host tools and are not
+included in this target compiler-tool package.
+
+Reuse the native build directory for incremental updates:
+
+```sh
+python3 llvm/utils/mmix/build-linux-native-tools.py \
+  --sdk '<sdk-prefix>' \
+  --build-dir '<same-native-tools-build-dir>' \
+  --prefix '<native-tools-package-dir>' \
+  --mode incremental --replace-managed --discard-previous
+```
+
+`--mode full` requires an empty build directory; `--plan` writes nothing.
+The build directory must remain at its original location. Unchanged builds
+reuse Ninja results. Changed SDK compiler bytes recreate the target build;
+linker/runtime changes invalidate links. Private sysroot/resource mirrors keep
+unchanged timestamps and refresh changed contents, so header dependency tracking
+also works after an SDK update with older timestamps. Host generators are built
+incrementally before target tools. Source/SDK identities are recorded and checked
+before publication; the SDK lock prevents concurrent replacement by these drivers.
+Update the SDK separately when its compiler or runtime inputs need rebuilding.
+
+The target configuration uses Release, assertions, threads, exceptions and RTTI,
+with the MMIX backend and explicit LLVM runtime providers. Optional external
+library dependencies are disabled. No target programs run during configuration.
+Publication checks MMIX ELF identity and required tool presence; it does not
+claim guest execution or self-hosting. Run application-level validation in the
+intended MMIX Linux rootfs after integration.
+
+Managed replacement, `--discard-previous` and `--recover-publication` have the
+same transaction semantics as SDK publication, but native packages and SDKs
+cannot replace each other. Only the selected independent package directory is
+published; unrelated rootfs files are outside this driver's ownership.
+
+`llvm-exegesis` is explicitly excluded: the MMIX SDK lacks its `sys/ptrace.h`
+dependency, and the tool has no MMIX measurement backend. `--plan` reports this
+exclusion. The remaining configured LLVM, Clang and LLD tools are built normally.

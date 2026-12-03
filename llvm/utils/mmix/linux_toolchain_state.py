@@ -139,17 +139,23 @@ def host_identity():
 
 
 class State:
-    def __init__(self, work, source, linux, mode):
-        for name in ('sdk', 'state', 'host', 'kernel', 'builtins-generic',
+    def __init__(self, work, source, linux, mode, *, product=None):
+        owned = ('sdk', 'state', 'host', 'kernel', 'builtins-generic',
                      'builtins-linux', 'static-libc', 'static-cxx',
-                     'shared-libc', 'shared-cxx', 'resident', 'builtins-hosted'):
+                 'shared-libc', 'shared-cxx', 'resident', 'builtins-hosted')
+        if product:
+            owned += ('generators', 'target', 'inputs', 'package')
+        for name in owned:
             if (work / name).is_symlink():
                 raise ValueError('driver-owned directory is a symlink: ' + name)
         self.work = work
-        self.sdk = work / 'sdk'
+        self.sdk = work / ('package' if product else 'sdk')
         self.path = work / 'state/build.json'
         self.identity = {'source': str(source), 'linux': str(linux),
                          'work': str(work), 'host': host_identity()}
+        if product:
+            self.identity['product'] = product
+            self.identity['sdk'] = self.identity.pop('linux')
         if mode == 'incremental':
             if not self.path.is_file():
                 raise ValueError('no incremental state; use --mode full with an empty build directory')
@@ -263,8 +269,8 @@ def invalidate_links(directory, archives=False):
     return removed
 
 
-def read_install(prefix):
-    path = prefix / MANIFEST
+def read_install(prefix, manifest_path=MANIFEST):
+    path = prefix / manifest_path
     if prefix.is_symlink() or not path.is_file():
         raise ValueError('replacement requires a real, manifest-managed prefix')
     result = json.loads(path.read_text())
@@ -306,11 +312,12 @@ def remove_previous(candidate, expected):
     sync_dir(candidate.parent)
 
 
-def publish(sdk, prefix, replace, smoke, work, provenance, discard_previous=False):
+def publish(sdk, prefix, replace, smoke, work, provenance, discard_previous=False,
+            manifest_path=MANIFEST):
     """Publish atomically, optionally discarding the previous installation."""
     prefix.parent.mkdir(parents=True, exist_ok=True)
     with lock(prefix.with_name('.' + prefix.name + '.lock')):
-        previous = read_install(prefix) if prefix.exists() and replace else None
+        previous = read_install(prefix, manifest_path) if prefix.exists() and replace else None
         destination_before = inventory(prefix) if previous else None
         if prefix.exists() and previous is None:
             raise ValueError('prefix exists; use --replace-managed or a new prefix')
@@ -323,23 +330,23 @@ def publish(sdk, prefix, replace, smoke, work, provenance, discard_previous=Fals
             shutil.copytree(sdk, candidate, dirs_exist_ok=True, symlinks=True,
                             copy_function=shutil.copy2)
             files = inventory(candidate)
-            files.pop(MANIFEST, None)
+            files.pop(manifest_path, None)
             if previous:
                 for name, value in inventory(prefix).items():
-                    if name == MANIFEST or name in previous['files']:
+                    if name == manifest_path or name in previous['files']:
                         continue
                     if name in files:
                         raise ValueError('third-party file collides with new owned path: ' + name)
                     copy_changed(prefix / name, safe_path(candidate, name))
             manifest = {'schema': SCHEMA, 'files': files, 'provenance': provenance,
                         'publication_id': candidate.name}
-            atomic_json(candidate / MANIFEST, manifest)
+            atomic_json(candidate / manifest_path, manifest)
             smoke(candidate, work)
             moved = candidate.with_name(candidate.name + ' relocated')
             candidate.rename(moved)
             candidate = moved
             smoke(candidate, work)
-            if previous and (read_install(prefix) != previous or inventory(prefix) != destination_before):
+            if previous and (read_install(prefix, manifest_path) != previous or inventory(prefix) != destination_before):
                 raise ValueError('destination identity changed during validation')
             if not previous and prefix.exists():
                 raise ValueError('destination appeared during validation')
@@ -349,6 +356,7 @@ def publish(sdk, prefix, replace, smoke, work, provenance, discard_previous=Fals
             atomic_json(journal, {'candidate': str(candidate), 'prefix': str(prefix),
                                   'publication_id': manifest['publication_id'],
                                   'operation': 'exchange' if previous else 'create',
+                                  'manifest_path': manifest_path,
                                   'discard_previous': discard_previous,
                                   'previous_identity': previous_identity})
             if previous:
@@ -370,19 +378,21 @@ def publish(sdk, prefix, replace, smoke, work, provenance, discard_previous=Fals
             raise
 
 
-def recover_publication(prefix):
+def recover_publication(prefix, manifest_path=MANIFEST):
     journal = prefix.with_name('.' + prefix.name + '.transaction.json')
     if not journal.exists():
         return None
     with lock(prefix.with_name('.' + prefix.name + '.lock')):
         data = json.loads(journal.read_text())
+        if data.get('manifest_path', MANIFEST) != manifest_path:
+            raise ValueError('publication belongs to a different product')
         candidate = Path(data['candidate'])
         if (data['prefix'] != str(prefix) or candidate == prefix or
                 candidate.parent != prefix.parent or not candidate.name.startswith('.mmix-sdk-')):
             raise ValueError('invalid publication journal')
-        installed = json.loads((prefix / MANIFEST).read_text()) if (prefix / MANIFEST).is_file() else {}
+        installed = json.loads((prefix / manifest_path).read_text()) if (prefix / manifest_path).is_file() else {}
         if installed.get('publication_id') == data['publication_id']:
-            read_install(prefix)
+            read_install(prefix, manifest_path)
             result = {'status': 'published', 'previous': str(candidate) if candidate.exists() else None}
             if data.get('discard_previous') and data['operation'] == 'exchange':
                 remove_previous(candidate, data.get('previous_identity'))
