@@ -25,6 +25,9 @@ typedef struct {
   unsigned int __robust : 1;
   unsigned int __pshared : 1;
   unsigned int __error_checking : 1;
+  // Internal protocols use these bits. Keep them named so ordinary aggregate
+  // initialization clears them instead of leaving unspecified padding.
+  unsigned int __reserved_flags : 27;
 
   pid_t __owner;
   size_t __lock_count;

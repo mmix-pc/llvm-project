@@ -32,6 +32,8 @@ class Mutex final : private RawMutex {
   LIBC_PREFERED_TYPE(bool) unsigned int robust : 1;
   LIBC_PREFERED_TYPE(bool) unsigned int pshared : 1;
   LIBC_PREFERED_TYPE(bool) unsigned int error_checking : 1;
+  // Match __mutex_type: protocol dispatch must never observe padding bits.
+  [[maybe_unused]] unsigned int reserved_flags : 27;
 
   // TLS address may not work across forked processes. Use thread id instead.
   cpp::Atomic<pid_t> owner;
@@ -70,7 +72,8 @@ public:
                               bool is_error_checking = false)
       : RawMutex(), priority_inherit(is_priority_inherit),
         recursive(is_recursive), robust(is_robust), pshared(is_pshared),
-        error_checking(is_error_checking), owner(0), lock_count(0) {}
+        error_checking(is_error_checking), reserved_flags(0), owner(0),
+        lock_count(0) {}
 
   LIBC_INLINE static MutexError destroy(Mutex *lock) {
     LIBC_ASSERT(lock->owner == 0 && lock->lock_count == 0 &&
