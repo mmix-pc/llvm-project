@@ -39,7 +39,7 @@ if(LIBC_MMIX_ENABLE_UNIX_HEADERS)
     libc.include.monetary libc.include.mqueue
     libc.include.nl_types libc.include.pthread libc.include.search
     libc.include.semaphore libc.include.spawn libc.include.stdio
-    libc.include.sys_ipc libc.include.sys_msg libc.include.sys_resource
+    libc.include.sys_ipc libc.include.sys_msg libc.include.sys_ptrace libc.include.sys_resource
     libc.include.sys_sem libc.include.sys_shm libc.include.sys_stat
     libc.include.sys_statvfs libc.include.sys_time libc.include.sys_wait
     libc.include.tar libc.include.threads libc.include.time
@@ -176,7 +176,7 @@ endif()
 if(LIBC_MMIX_BUILD_PROCESS_BASE)
   # LLVM's common Unix headers include dlfcn.h without using loader services.
   list(APPEND TARGET_PUBLIC_HEADERS libc.include.sys_resource libc.include.sys_wait
-    libc.include.dlfcn libc.include.sysexits)
+    libc.include.dlfcn libc.include.sysexits libc.include.sys_ptrace)
 endif()
 if(LIBC_MMIX_BUILD_SPAWN)
   list(APPEND TARGET_PUBLIC_HEADERS libc.include.spawn)

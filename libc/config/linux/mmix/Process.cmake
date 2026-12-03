@@ -4,6 +4,7 @@ if(NOT LIBC_MMIX_BUILD_PROCESS_BASE)
 endif()
 
 set(MMIX_PROCESS_ENTRYPOINTS
+  libc.src.sys.ptrace.ptrace
   libc.src.sched.clone
   libc.src.unistd.gettid
   libc.src.unistd.daemon

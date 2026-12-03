@@ -161,6 +161,6 @@ same transaction semantics as SDK publication, but native packages and SDKs
 cannot replace each other. Only the selected independent package directory is
 published; unrelated rootfs files are outside this driver's ownership.
 
-`llvm-exegesis` is explicitly excluded: the MMIX SDK lacks its `sys/ptrace.h`
-dependency, and the tool has no MMIX measurement backend. `--plan` reports this
-exclusion. The remaining configured LLVM, Clang and LLD tools are built normally.
+`llvm-exegesis` is explicitly excluded because it has no MMIX measurement
+backend. `--plan` reports this exclusion. The remaining configured LLVM, Clang
+and LLD tools are built normally.

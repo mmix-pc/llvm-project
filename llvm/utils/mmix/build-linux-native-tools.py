@@ -272,7 +272,7 @@ def plan(work, sdk, prefix, mode, replace):
         raise ValueError('missing SDK sysroot')
     return {'mode': mode, 'source': str(SOURCE), 'sdk': str(sdk),
             'projects': ['llvm', 'clang', 'lld'], 'required_tools': TOOLS,
-            'excluded_tools': {'llvm-exegesis': 'no MMIX measurement backend; SDK lacks ptrace'},
+            'excluded_tools': {'llvm-exegesis': 'no MMIX measurement backend'},
             'stages': ['host-generators', 'sdk-inputs', 'target-tools', 'package'],
             'publication': 'replace-managed' if prefix.exists() else 'create',
             'validation': 'host ELF inspection; guest execution is a separate gate'}
