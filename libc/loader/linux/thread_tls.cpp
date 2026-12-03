@@ -181,6 +181,28 @@ void *try_resolve_runtime_thread_tls(void *context, const TLSIndex *index) {
   if (!context || !index ||
       reinterpret_cast<Address>(index) % alignof(TLSIndex) || !index->module_id)
     return nullptr;
+  const auto &ctx = *static_cast<const ThreadTLSContext *>(context);
+  const auto *set = ctx.startup.relocated ? ctx.startup.relocated->modules()
+                                        : nullptr;
+  if (set && index->module_id <= set->module_count) {
+    // Startup modules cannot retire and their common TLS allocation never
+    // moves while this thread is alive. Like initial-exec TLS, this service
+    // requires the managed thread's installed TP and its loader context.
+    // Do not read the DTV: a signal handler may replace and reclaim that table
+    // while this lookup is interrupted, even though startup storage is stable.
+    Address tp = current_thread_pointer();
+    if (!set->modules || set->generation != 1 || !set->tp_alignment || !tp ||
+        tp % set->tp_alignment || set->tls_extent > ~Address(0) - tp ||
+        set->module_count == ~Address(0))
+      return nullptr;
+    const auto &module = set->modules[index->module_id - 1];
+    if (module.module_id != index->module_id || module.generation != 1 ||
+        module.tp_offset > set->tls_extent ||
+        module.memory_size > set->tls_extent - module.tp_offset ||
+        index->offset > module.memory_size)
+      return nullptr;
+    return reinterpret_cast<void *>(tp + module.tp_offset + index->offset);
+  }
   // Protect the reader lease against nonlocal handler exits and cancellation.
   // DTV mutation also masks signals and is confined to this thread; another
   // thread may retire metadata, but cannot reclaim this thread's TLS storage.
@@ -198,7 +220,6 @@ void *try_resolve_runtime_thread_tls(void *context, const TLSIndex *index) {
     if (!dtv || !dtv->runtime_owner || index->module_id >= dtv->capacity)
       return nullptr;
     const auto &state = *reinterpret_cast<const State *>(dtv->runtime_owner);
-    const auto &ctx = *static_cast<const ThreadTLSContext *>(context);
     if (state.context != &ctx || state.retiring || state.allocation.tp != tp ||
         !ctx.scopes)
       return nullptr;

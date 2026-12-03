@@ -22,9 +22,9 @@ struct ThreadTLSContext {
 };
 
 // Service callbacks require cancellation suppression and no pthread registry
-// lock. Published snapshots/images are process-resident: acquire loads pin
-// their immutable metadata for this profile without a reclamation reference
-// count. Prepare precedes clone and registry insertion. An error may retain
+// lock. Runtime snapshots are pinned by reader leases. Startup layout metadata
+// remains process-resident. Prepare precedes clone and registry insertion.
+// An error may retain
 // ownership; release must complete before the descriptor is discarded or
 // reused.
 long prepare_runtime_thread_tls(void *, void *, ThreadTLSAllocation *);
@@ -36,6 +36,8 @@ long release_runtime_thread_tls(void *, ThreadTLSAllocation *);
 void *resolve_runtime_thread_tls(void *, const TLSIndex *);
 // Signal-safe, nonallocating lookup. Misses must use the guarded slow resolver;
 // this does not grow/refresh a DTV or make an unallocated module signal-safe.
+// Requires the installed loader context and a live managed current TP. Startup
+// modules use immutable TP offsets without consulting the replaceable DTV.
 void *try_resolve_runtime_thread_tls(void *, const TLSIndex *);
 // Current-thread inspection only: never grows the DTV or instantiates a module.
 void *peek_runtime_thread_tls(void *, const StartupTLSModule *);

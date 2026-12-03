@@ -21,6 +21,7 @@
 using namespace loader_test;
 static Address tp, mask;
 static unsigned maps, unmaps, fail_map, fail_unmap;
+static unsigned mask_calls;
 static bool fail_all_unmaps;
 struct Mapping {
   Address base, size;
@@ -37,6 +38,7 @@ namespace LIBC_NAMESPACE::loader {
 Address current_thread_pointer() { return tp; }
 long raw_syscall(long n, long a, long b, long c, long d, long e, long f) {
   if (n == SYS_rt_sigprocmask) {
+    ++mask_calls;
     check(d == 8);
     if (c)
       *reinterpret_cast<Address *>(c) = mask;
@@ -205,7 +207,22 @@ extern "C" int main() {
     return result;
   };
   mask = 0x40;
+  unsigned before_masks = mask_calls;
   check(fast(startup_index) == startup);
+  check(mask_calls == before_masks);
+  // No DTV access is allowed on the startup path. It could have been replaced
+  // and unmapped by a handler; only the common TLS allocation remains stable.
+  Address &dtv_slot = *reinterpret_cast<Address *>(tp);
+  Address saved_dtv = dtv_slot;
+  dtv_slot = 1;
+  check(fast(startup_index) == startup);
+  check(!fast({1, 65}));
+  check(fast({1, 64}) == startup + 64);
+  check(mask_calls == before_masks);
+  dtv_slot = saved_dtv;
+  tp = 0;
+  check(!fast(startup_index));
+  tp = old.tp;
   check(!fast({0, 0}) && !fast({2, 0}) && !fast({1, 65}));
   check(fast({1, 64}) == startup + 64); // One-past address formation.
   check(!try_resolve_runtime_thread_tls(&f.context, nullptr));
@@ -226,7 +243,11 @@ extern "C" int main() {
   check(reinterpret_cast<StartupDTV *>(newly.dtv_mapping_base)->generation ==
         2);
   auto *a = f.lookup(old, 3);
+  before_masks = mask_calls;
+  check(fast(startup_index) == startup && *startup == 19);
+  check(mask_calls == before_masks);
   check(fast(late_index) == a);
+  check(mask_calls == before_masks + 2);
   check(peek_runtime_thread_tls(&f.context, &f.records[1].tls) == a);
   *a = 42;
   auto *b = f.lookup(newly, 3);
