@@ -14,7 +14,7 @@ foreach(header byteswap libgen poll sys_ioctl termios sys_socket sys_un netdb ne
     mntent sys_reboot sys_times sched malloc sys_prctl
     sys_epoll sys_signalfd sys_timerfd
     aio assert complex cpio ctype dirent dlfcn elf link fcntl fenv fmtmsg ftw glob
-    iconv inttypes langinfo libintl locale math monetary mqueue ndbm nl_types
+    iconv inttypes langinfo libintl locale math monetary mqueue nl_types
     pthread search semaphore spawn stdio sys_ipc sys_msg sys_resource sys_sem
     sys_shm sys_stat sys_statvfs sys_time sys_wait tar threads time uchar utmpx
     wchar wctype wordexp)
@@ -22,6 +22,9 @@ foreach(header byteswap libgen poll sys_ioctl termios sys_socket sys_un netdb ne
     message(FATAL_ERROR "Missing command-environment header: ${header}")
   endif()
 endforeach()
+if("libc.include.ndbm" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "Unix headers must not implicitly enable NDBM")
+endif()
 set(TARGET_LIBC_ENTRYPOINTS "provider_baseline")
 set(LLVM_LIBC_ALL_HEADERS OFF)
 include(${SOURCE}/libc/config/linux/mmix/HeaderDeclarations.cmake)

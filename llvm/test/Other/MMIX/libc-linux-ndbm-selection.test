@@ -1,0 +1,56 @@
+# REQUIRES: mmix-registered-target
+# RUN: split-file %s %t
+# RUN: cmake -DSOURCE=%S/../../../.. -P %t/check.cmake
+# RUN: not cmake -DSOURCE=%S/../../../.. -P %t/missing-core.cmake 2>&1 | FileCheck %s
+# CHECK: MMIX NDBM requires core string services
+
+#--- check.cmake
+cmake_minimum_required(VERSION 3.20)
+set(CMAKE_SYSROOT "${CMAKE_CURRENT_LIST_DIR}/sysroot")
+set(LIBC_KERNEL_HEADERS /include)
+foreach(header asm/unistd.h asm/unistd_64.h linux/errno.h)
+  get_filename_component(directory "${CMAKE_SYSROOT}/include/${header}" DIRECTORY)
+  file(MAKE_DIRECTORY "${directory}")
+  file(WRITE "${CMAKE_SYSROOT}/include/${header}" "/* configuration fixture */\n")
+endforeach()
+include(${SOURCE}/libc/cmake/caches/mmix-linux-sdk.cmake)
+include(${SOURCE}/libc/config/linux/mmix/Core.cmake)
+include(${SOURCE}/libc/config/linux/mmix/Ndbm.cmake)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if(LIBC_MMIX_BUILD_NDBM OR "libc.include.ndbm" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "SDK must not enable NDBM by default")
+endif()
+foreach(entry IN LISTS TARGET_LIBC_ENTRYPOINTS)
+  if(entry MATCHES "^libc[.]src[.]ndbm[.]")
+    message(FATAL_ERROR "SDK must not select default NDBM providers")
+  endif()
+endforeach()
+set(baseline ${TARGET_LIBC_ENTRYPOINTS})
+set(headers ${TARGET_PUBLIC_HEADERS})
+set(LIBC_MMIX_BUILD_NDBM ON CACHE BOOL "" FORCE)
+include(${SOURCE}/libc/config/linux/mmix/Ndbm.cmake)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+foreach(name clearerr close delete error fetch firstkey nextkey open store)
+  if(NOT "libc.src.ndbm.dbm_${name}" IN_LIST TARGET_LIBC_ENTRYPOINTS)
+    message(FATAL_ERROR "missing opt-in NDBM provider: ${name}")
+  endif()
+endforeach()
+if(NOT "libc.include.ndbm" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "missing opt-in NDBM header")
+endif()
+list(REMOVE_ITEM TARGET_LIBC_ENTRYPOINTS ${MMIX_NDBM_ENTRYPOINTS})
+list(REMOVE_ITEM TARGET_PUBLIC_HEADERS libc.include.ndbm)
+if(NOT "${baseline}" STREQUAL "${TARGET_LIBC_ENTRYPOINTS}" OR
+   NOT "${headers}" STREQUAL "${TARGET_PUBLIC_HEADERS}")
+  message(FATAL_ERROR "NDBM opt-in changed unrelated selections")
+endif()
+set(LIBC_MMIX_BUILD_NDBM OFF CACHE BOOL "" FORCE)
+include(${SOURCE}/libc/config/linux/mmix/headers.txt)
+if("libc.include.ndbm" IN_LIST TARGET_PUBLIC_HEADERS)
+  message(FATAL_ERROR "disabling NDBM retained its header")
+endif()
+
+#--- missing-core.cmake
+cmake_minimum_required(VERSION 3.20)
+set(LIBC_MMIX_BUILD_NDBM ON CACHE BOOL "")
+include(${SOURCE}/libc/config/linux/mmix/Ndbm.cmake)

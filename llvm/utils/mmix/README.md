@@ -26,6 +26,11 @@ The staged installation is published after link and relocation checks.
 Linux provides the kernel headers. LLVM supplies the toolchain, libc, dynamic
 loader, compiler-rt and C++ runtime libraries. The build uses local sources.
 
+NDBM is excluded from the default SDK: neither `ndbm.h` nor the `dbm_*`
+providers are installed. Custom libc CMake builds can explicitly enable
+`LIBC_MMIX_BUILD_NDBM=ON` together with `LIBC_MMIX_BUILD_CORE=ON` to select
+both the header and implementation.
+
 ## Incremental builds and updates
 
 The default `--mode full` still requires an empty build directory. It now keeps
