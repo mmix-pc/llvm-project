@@ -68,11 +68,25 @@ the previous installation at the path recorded in `state/build.json`; unsupporte
 hosts can publish a new prefix instead. Build and publication locks exclude
 other driver writers. Concurrent manual edits to either tree are unsupported.
 
+To avoid accumulating old SDK directories, add `--discard-previous` to the
+replacement command. Once the validated SDK has been published, the driver
+deletes this transaction's previous installation (the directory ending in
+` relocated`). This applies to both full and incremental builds. Without this
+option the previous installation remains available for rollback. The option
+does not sweep backups from earlier transactions or unrelated directories.
+`--plan` reports the selected retention policy without changing files.
+
 After interruption, rerun `--mode incremental` to finish the private build.
 If a publication journal remains, use the same paths with
 `--recover-publication` first. Recovery reports whether exchange happened and
-retains the candidate/previous tree for inspection; it does not blindly replay
-an ambiguous transaction. The published installation is never used as a mutable
+retains unpublished candidates for inspection. For a completed exchange,
+recovery retains the previous tree by default, or resumes its deletion if the
+original publication specified `--discard-previous`. It validates the new
+installation and the old directory's recorded identity before cleanup, including
+when a previous deletion only partially completed. Do not pass
+`--discard-previous` to recovery: recovery follows the journal's saved policy.
+A cleanup failure leaves the journal for retry; it does not roll back the new
+installation. The published installation is never used as a mutable
 build sysroot. `--mode full` with another empty build directory remains the way
 to perform a completely independent rebuild.
 

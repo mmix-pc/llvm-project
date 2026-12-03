@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 """Exercise incremental state and real filesystem publication failure paths."""
 import importlib.util
+import contextlib
+import io
 import json
 import os
 from pathlib import Path
@@ -41,8 +43,9 @@ class SDKTest(unittest.TestCase):
         p.write_bytes(data)
         return p
 
-    def publish(self, prefix, replace=False, smoke=lambda *a: None):
-        return S.publish(self.session.sdk, prefix, replace, smoke, self.work, {'test': True})
+    def publish(self, prefix, replace=False, smoke=lambda *a: None, discard=False):
+        return S.publish(self.session.sdk, prefix, replace, smoke, self.work,
+                         {'test': True}, discard_previous=discard)
 
     def test_install_preserves_timestamp_removes_stale_and_protects_owners(self):
         self.file(self.export, 'usr/header.h')
@@ -132,6 +135,142 @@ class SDKTest(unittest.TestCase):
         self.assertEqual((Path(result['previous']) / 'bin/clang').read_bytes(), b'old')
         S.read_install(prefix)
 
+    def test_discard_previous_on_repeated_replacements(self):
+        self.file(self.session.sdk, 'bin/clang', b'old')
+        prefix = self.root / 'install'
+        self.publish(prefix, discard=True)
+        self.file(prefix, 'third-party/data', b'keep')
+        unrelated = self.root / '.mmix-sdk-unrelated relocated'
+        unrelated.mkdir()
+        for value in (b'one', b'two', b'three'):
+            self.file(self.session.sdk, 'bin/clang', value)
+            result = self.publish(prefix, True, discard=True)
+            self.assertIsNone(result['previous'])
+            self.assertTrue(result['previous_discarded'])
+            self.assertEqual((prefix / 'bin/clang').read_bytes(), value)
+            self.assertEqual((prefix / 'third-party/data').read_bytes(), b'keep')
+            self.assertEqual(list(self.root.glob('.mmix-sdk-*')), [unrelated])
+            S.read_install(prefix)
+
+    def interrupted_replacement(self, before_exchange=False):
+        self.file(self.session.sdk, 'bin/clang', b'old')
+        prefix = self.root / 'install'
+        self.publish(prefix)
+        self.file(self.session.sdk, 'bin/clang', b'new')
+        original = S.exchange
+        def interrupted(a, b):
+            if not before_exchange:
+                original(a, b)
+            raise KeyboardInterrupt()
+        with patch.object(S, 'exchange', interrupted), self.assertRaises(KeyboardInterrupt):
+            self.publish(prefix, True, discard=True)
+        journal = prefix.with_name('.install.transaction.json')
+        return prefix, Path(json.loads(journal.read_text())['candidate'])
+
+    def test_discard_recovery_after_exchange(self):
+        prefix, previous = self.interrupted_replacement()
+        result = S.recover_publication(prefix)
+        self.assertEqual(result['status'], 'published')
+        self.assertTrue(result['previous_discarded'])
+        self.assertFalse(previous.exists())
+        self.assertEqual((prefix / 'bin/clang').read_bytes(), b'new')
+
+    def test_discard_does_not_remove_unpublished_candidate(self):
+        prefix, candidate = self.interrupted_replacement(before_exchange=True)
+        result = S.recover_publication(prefix)
+        self.assertEqual(result['status'], 'not-published')
+        self.assertTrue(candidate.exists())
+        self.assertEqual((prefix / 'bin/clang').read_bytes(), b'old')
+
+    def test_discard_partial_failure_is_retryable_without_old_manifest(self):
+        self.file(self.session.sdk, 'bin/clang', b'old')
+        prefix = self.root / 'install'
+        self.publish(prefix)
+        self.file(self.session.sdk, 'bin/clang', b'new')
+        def partial(path):
+            (path / S.MANIFEST).unlink()
+            raise PermissionError('injected cleanup failure')
+        with patch.object(S.shutil, 'rmtree', partial), self.assertRaises(PermissionError):
+            self.publish(prefix, True, discard=True)
+        self.assertEqual((prefix / 'bin/clang').read_bytes(), b'new')
+        S.read_install(prefix)
+        result = S.recover_publication(prefix)
+        self.assertTrue(result['previous_discarded'])
+        self.assertFalse(list(self.root.glob('.mmix-sdk-*')))
+        self.assertIsNone(S.recover_publication(prefix))
+
+    def test_discard_recovery_after_removal_before_journal_unlink(self):
+        self.file(self.session.sdk, 'bin/clang', b'old')
+        prefix = self.root / 'install'
+        self.publish(prefix)
+        original = S.remove_previous
+        def interrupted(*args):
+            original(*args)
+            raise KeyboardInterrupt()
+        with patch.object(S, 'remove_previous', interrupted), self.assertRaises(KeyboardInterrupt):
+            self.publish(prefix, True, discard=True)
+        self.assertTrue(S.recover_publication(prefix)['previous_discarded'])
+        S.read_install(prefix)
+
+    def test_discard_recovery_rejects_substituted_root(self):
+        prefix, previous = self.interrupted_replacement()
+        saved = self.root / 'saved-backup'
+        previous.rename(saved)
+        previous.symlink_to(saved, target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, 'symlink'):
+            S.recover_publication(prefix)
+        previous.unlink()
+        previous.mkdir()
+        self.file(previous, 'unrelated', b'keep')
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            S.recover_publication(prefix)
+        self.assertEqual((previous / 'unrelated').read_bytes(), b'keep')
+        (previous / 'unrelated').unlink()
+        previous.rmdir()
+        saved.rename(previous)
+        self.assertTrue(S.recover_publication(prefix)['previous_discarded'])
+
+    def test_discard_validation_failure_retains_current_installation(self):
+        self.file(self.session.sdk, 'bin/clang', b'old')
+        prefix = self.root / 'install'
+        self.publish(prefix)
+        before = S.inventory(prefix)
+        calls = 0
+        def fail_relocation(*args):
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise RuntimeError('relocation failed')
+        with self.assertRaises(RuntimeError):
+            self.publish(prefix, True, fail_relocation, discard=True)
+        self.assertEqual(S.inventory(prefix), before)
+        self.assertFalse(list(self.root.glob('.mmix-sdk-*')))
+
+    def test_cli_discard_previous_and_plan(self):
+        self.session.save()
+        self.file(self.session.sdk, 'bin/clang', b'old')
+        prefix = self.root / 'install'
+        self.publish(prefix)
+        argv = ['build-linux-toolchain.py', '--linux-source', str(self.linux),
+                '--build-dir', str(self.work), '--prefix', str(prefix),
+                '--mode', 'incremental', '--replace-managed', '--discard-previous']
+        with patch.object(D, 'SOURCE', self.source), \
+                patch.object(D.state, 'source_state', return_value={'revision': 'test'}):
+            before = S.inventory(self.root)
+            stream = io.StringIO()
+            with patch.object(sys, 'argv', argv + ['--plan']), contextlib.redirect_stdout(stream):
+                D.main()
+            self.assertEqual(json.loads(stream.getvalue())['previous_installation'], 'discard')
+            self.assertEqual(before, S.inventory(self.root))
+            with patch.object(sys, 'argv', argv), patch.object(D.Build, 'host_tools'), \
+                    patch.object(D.Build, 'runtimes'), patch.object(D, 'linux_headers'), \
+                    patch.object(D, 'smoke'):
+                D.main()
+        result = json.loads((self.work / 'state/build.json').read_text())['last_publication']
+        self.assertTrue(result['previous_discarded'])
+        self.assertIsNone(result['previous'])
+        self.assertFalse(list(self.root.glob('.mmix-sdk-*')))
+
     def test_failed_validation_does_not_change_published_prefix(self):
         self.file(self.session.sdk, 'bin/clang', b'old')
         prefix = self.root / 'install'
@@ -182,7 +321,8 @@ class SDKTest(unittest.TestCase):
                 S.safe_path(root, name)
 
     def test_plan_does_not_create_files(self):
-        with patch.object(D, 'SOURCE', self.source):
+        with patch.object(D, 'SOURCE', self.source), \
+                patch.object(D.state, 'source_state', return_value={'revision': 'test'}):
             before = S.inventory(self.root)
             result = D.plan(self.work, self.linux, self.root / 'install', 'full', False)
             self.assertEqual(result['mode'], 'full')

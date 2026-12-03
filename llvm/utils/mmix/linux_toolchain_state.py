@@ -288,8 +288,26 @@ def exchange(a, b):
     sync_dir(a.parent)
 
 
-def publish(sdk, prefix, replace, smoke, work, provenance):
-    """Publish by rename/exchange; a replacement keeps the old prefix for recovery."""
+def remove_previous(candidate, expected):
+    """Remove only the old root recorded before the atomic exchange.
+
+    A partial rmtree may already have removed the manifest, so retries use the
+    directory identity rather than requiring an intact old installation.
+    """
+    if candidate.is_symlink():
+        raise ValueError('previous installation became a symlink: ' + str(candidate))
+    try:
+        info = candidate.stat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISDIR(info.st_mode) or expected != {'device': info.st_dev, 'inode': info.st_ino}:
+        raise ValueError('previous installation identity changed: ' + str(candidate))
+    shutil.rmtree(candidate)
+    sync_dir(candidate.parent)
+
+
+def publish(sdk, prefix, replace, smoke, work, provenance, discard_previous=False):
+    """Publish atomically, optionally discarding the previous installation."""
     prefix.parent.mkdir(parents=True, exist_ok=True)
     with lock(prefix.with_name('.' + prefix.name + '.lock')):
         previous = read_install(prefix) if prefix.exists() and replace else None
@@ -325,9 +343,14 @@ def publish(sdk, prefix, replace, smoke, work, provenance):
                 raise ValueError('destination identity changed during validation')
             if not previous and prefix.exists():
                 raise ValueError('destination appeared during validation')
+            old_root = prefix.stat() if previous else None
+            previous_identity = ({'device': old_root.st_dev, 'inode': old_root.st_ino}
+                                 if old_root else None)
             atomic_json(journal, {'candidate': str(candidate), 'prefix': str(prefix),
                                   'publication_id': manifest['publication_id'],
-                                  'operation': 'exchange' if previous else 'create'})
+                                  'operation': 'exchange' if previous else 'create',
+                                  'discard_previous': discard_previous,
+                                  'previous_identity': previous_identity})
             if previous:
                 exchange(candidate, prefix)
             else:
@@ -335,6 +358,9 @@ def publish(sdk, prefix, replace, smoke, work, provenance):
                 sync_dir(prefix.parent)
             # After exchange candidate contains the intact old installation.
             result = {'prefix': str(prefix), 'previous': str(candidate) if previous else None}
+            if previous and discard_previous:
+                remove_previous(candidate, previous_identity)
+                result.update(previous=None, previous_discarded=True)
             journal.unlink()
             sync_dir(prefix.parent)
             return result
@@ -351,15 +377,19 @@ def recover_publication(prefix):
     with lock(prefix.with_name('.' + prefix.name + '.lock')):
         data = json.loads(journal.read_text())
         candidate = Path(data['candidate'])
-        if data['prefix'] != str(prefix) or candidate.parent != prefix.parent or not candidate.name.startswith('.mmix-sdk-'):
+        if (data['prefix'] != str(prefix) or candidate == prefix or
+                candidate.parent != prefix.parent or not candidate.name.startswith('.mmix-sdk-')):
             raise ValueError('invalid publication journal')
         installed = json.loads((prefix / MANIFEST).read_text()) if (prefix / MANIFEST).is_file() else {}
         if installed.get('publication_id') == data['publication_id']:
             read_install(prefix)
             result = {'status': 'published', 'previous': str(candidate) if candidate.exists() else None}
+            if data.get('discard_previous') and data['operation'] == 'exchange':
+                remove_previous(candidate, data.get('previous_identity'))
+                result.update(previous=None, previous_discarded=True)
         else:
             result = {'status': 'not-published', 'candidate': str(candidate)}
-        # Keep the candidate/previous tree for inspection; no ambiguous replay.
+        # Unpublished candidates and default-retained backups stay for inspection.
         journal.unlink()
         sync_dir(prefix.parent)
         return result

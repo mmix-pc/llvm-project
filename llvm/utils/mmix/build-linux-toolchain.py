@@ -351,6 +351,8 @@ def main():
     parser.add_argument('--mode', choices=('full', 'incremental'), default='full')
     parser.add_argument('--plan', action='store_true')
     parser.add_argument('--replace-managed', action='store_true')
+    parser.add_argument('--discard-previous', action='store_true',
+                        help='delete the old SDK after a successful managed replacement')
     parser.add_argument('--recover-publication', action='store_true')
     parser.add_argument("-j", "--jobs", type=int, default=4)
     args = parser.parse_args()
@@ -365,12 +367,15 @@ def main():
         os.environ.pop(key, None)
     try:
         if args.recover_publication:
+            if args.discard_previous:
+                raise ValueError('recovery uses the cleanup policy recorded during publication')
             if args.plan:
                 raise ValueError('--plan cannot recover a publication')
             validate_paths(work, linux, prefix)
             print(json.dumps(state.recover_publication(prefix), indent=2))
             return
         proposed = plan(work, linux, prefix, args.mode, args.replace_managed)
+        proposed['previous_installation'] = 'discard' if args.discard_previous else 'retain'
         if args.plan:
             print(json.dumps(proposed, indent=2))
             return
@@ -399,7 +404,8 @@ def main():
                     if initial != {'llvm': state.source_state(SOURCE), 'linux': state.source_state(linux)}:
                         raise ValueError('source changed during validation')
                 result = state.publish(session.sdk, prefix, args.replace_managed,
-                                       checked_smoke, work, provenance)
+                                       checked_smoke, work, provenance,
+                                       discard_previous=args.discard_previous)
                 session.data.update(status='complete', last_publication=result,
                                     events=session.events, seconds=time.monotonic() - start)
                 session.save()
