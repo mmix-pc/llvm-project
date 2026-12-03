@@ -7,9 +7,7 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shlex
 import shutil
-import subprocess
 import tempfile
 import sys
 import time
@@ -17,22 +15,14 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import linux_toolchain_state as state
+from linux_toolchain_build import BuildBase, hosted_builtin_options, run, output
 
 SOURCE = Path(__file__).resolve().parents[3]
 LINUX = "mmix-unknown-linux"
 GENERIC = "mmix-unknown-unknown"
 
 
-def run(*argv):
-    print("+", shlex.join(map(str, argv)), flush=True)
-    subprocess.run(argv, check=True)
-
-
-def output(*argv):
-    return subprocess.check_output(argv, text=True).strip()
-
-
-class Build:
+class Build(BuildBase):
     def __init__(self, work, stage, jobs, session=None):
         self.session = session
         self.work = work
@@ -86,51 +76,6 @@ class Build:
                     path.name.startswith(('libc++', 'libunwind')))
         return False
 
-    def build(self, directory, *targets):
-        log = directory / '.ninja_log'
-        before = state.digest(log) if log.exists() else None
-        run("cmake", "--build", directory, "--parallel", self.jobs,
-            *(("--target", *targets) if targets else ()))
-        if self.session:
-            after = state.digest(log) if log.exists() else None
-            self.session.changed[directory.name] = before != after
-            self.session.events.append({'stage': directory.name, 'action': 'build',
-                                        'work': before != after})
-
-    def install(self, directory, prefix, *components):
-        for component in components or (None,):
-            if self.session is None:
-                run("cmake", "--install", directory, "--prefix", prefix,
-                    *(("--component", component) if component else ()))
-                continue
-            owner = directory.name + ':' + (component or 'all')
-            # Install rules and header-only inputs can change without any
-            # compiled object changing. Always reconcile the complete export.
-            with tempfile.TemporaryDirectory(dir=self.work, prefix='install-') as temp:
-                # DESTDIR stages the exact native install rules without changing
-                # compiler/sysroot paths or touching the previous installation.
-                run('cmake', '-E', 'env', 'DESTDIR=' + temp, 'cmake', '--install',
-                    directory, '--prefix', prefix,
-                    *(("--component", component) if component else ()))
-                exported = Path(temp) / self.stage.relative_to('/')
-                exported.mkdir(parents=True, exist_ok=True)
-                self.session.install(owner, exported)
-
-    def generated(self, owner, files):
-        if self.session is None:
-            for name, content in files.items():
-                target = self.stage / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
-            return
-        with tempfile.TemporaryDirectory(dir=self.work, prefix='generated-') as temp:
-            root = Path(temp)
-            for name, content in files.items():
-                target = root / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(content)
-            self.session.install(owner, root)
-
     def host_tools(self):
         self.configure(self.host, "llvm", "-DLLVM_ENABLE_PROJECTS=clang;lld;lldb",
                        "-DLLVM_TARGETS_TO_BUILD=MMIX", "-DLLVM_ENABLE_ASSERTIONS=ON",
@@ -152,12 +97,14 @@ class Build:
             flags.append(f"-DCMAKE_{name}={self.tools / tool}")
         return flags
 
-    def builtins(self, directory, triple, resource):
+    def builtins(self, directory, triple, resource, hosted=False):
         generic = triple == GENERIC
         options = ["-C", SOURCE / "compiler-rt/cmake/caches/MMIX.cmake"] if generic else [
             "-DCMAKE_SYSTEM_NAME=Generic", "-DCMAKE_C_FLAGS=-ffreestanding -ffp-contract=off -O2 -fPIC",
             "-DCMAKE_CXX_FLAGS=-ffreestanding -fPIC", "-DCOMPILER_RT_BAREMETAL_BUILD=ON",
             "-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON", "-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON"]
+        if hosted:
+            options = hosted_builtin_options(self.root)
         options += [f"-DCOMPILER_RT_BUILD_{key}=OFF" for key in (
             "SANITIZERS", "GWP_ASAN", "XRAY", "LIBFUZZER", "PROFILE", "MEMPROF", "CTX_PROFILE", "ORC")]
         self.configure(directory, "compiler-rt", *self.compilers(triple), *options,
@@ -165,11 +112,28 @@ class Build:
                        "-DCOMPILER_RT_INCLUDE_TESTS=OFF")
         targets = ["builtins"]
         components = ["clang_rt.builtins-mmix"]
-        if not generic:
+        if not generic and not hosted:
             targets.append("mmix-crt")
             components += ["clang_rt.crtbegin-mmix", "clang_rt.crtend-mmix"]
         self.build(directory, *targets)
-        self.install(directory, resource, *components)
+        if not generic and not hosted and self.session:
+            archive = directory / 'lib' / LINUX / 'libclang_rt.builtins.a'
+            identity = state.record(archive)
+            # Keep the completed hosted archive in the development resource
+            # directory when bootstrap bytes did not change. Reverting it on
+            # every update would unnecessarily relink all runtime consumers.
+            if (self.session.data.get('hosted_builtins_ready') and
+                    self.session.data.get('bootstrap_builtins') == identity):
+                components.remove('clang_rt.builtins-mmix')
+            else:
+                self.session.data['hosted_builtins_ready'] = False
+            self.session.data['bootstrap_builtins'] = identity
+            self.session.save()
+        self.install(directory, resource, *components,
+                     owner_stage='builtins-linux' if hosted else None)
+        if hosted and self.session:
+            self.session.data['hosted_builtins_ready'] = True
+            self.session.save()
 
     def runtime(self, name, cache, *options):
         directory = self.work / name
@@ -229,6 +193,7 @@ class Build:
                                 f"-DLIBCXX_MMIX_LINUX_SHARED_PROVIDER_DIR={usr}/lib")
         self.build(resident, "mmix_resident_runtime")
         self.install(resident, usr, "mmix-shared-libc")
+        self.builtins(self.work / "builtins-hosted", LINUX, resource, hosted=True)
         self.generated("driver-config", {
             f"bin/{LINUX}.cfg": f"--sysroot=<CFGDIR>/../sysroots/{LINUX}\n-pthread\n".encode(),
             f"bin/{LINUX}-unknown.cfg": f"@{LINUX}.cfg\n".encode()})
@@ -238,16 +203,17 @@ def smoke(prefix, work):
     if not output(prefix / "bin/clang", "-print-target-triple").startswith(LINUX):
         raise ValueError("unexpected compiler default target")
     c = work / "consumer.c"
-    c.write_text("#define _GNU_SOURCE\n#include <sys/syscall.h>\n"
+    c.write_text("static _Thread_local volatile int tls_value = 3;\n"
+                 "#define _GNU_SOURCE\n#include <sys/syscall.h>\n"
                  "#include <linux/futex.h>\n#include <stdio.h>\n#include <link.h>\n"
                  "#ifndef SDK_STATIC\n"
                  "static int visit(struct dl_phdr_info *info, size_t size, void *data) {\n"
                  "  (void)info; (void)size; (void)data; return 0;\n}\n"
-                 'int main(void) { return dl_iterate_phdr(visit, 0) || puts("mmix") < 0; }\n'
-                 '#else\nint main(void) { return puts("mmix") < 0; }\n#endif\n')
+                 'int main(void) { return tls_value != 3 || dl_iterate_phdr(visit, 0) || puts("mmix") < 0; }\n'
+                 '#else\nint main(void) { return tls_value != 3 || puts("mmix") < 0; }\n#endif\n')
     cxx = work / "consumer.cpp"
-    cxx.write_text("#include <string>\nint main(int argc, char **argv) {"
-                   "return std::string(argv[0]).size() == static_cast<unsigned>(argc); }\n")
+    cxx.write_text("#include <string>\nthread_local volatile int tls_value = 3;\nint main(int argc, char **argv) {"
+                   "return tls_value != 3 || std::string(argv[0]).size() == static_cast<unsigned>(argc); }\n")
     for compiler, source in (("clang", c), ("clang++", cxx)):
         for mode in ("-static", "-pie"):
             for optimization in ([], ["-flto=full"]):
@@ -265,6 +231,15 @@ def smoke(prefix, work):
                         (dynamic and "libc.so.1" not in libraries) or
                         (not dynamic and libraries)):
                     raise ValueError(f"unexpected ELF for {compiler} {mode}")
+    emutls = work / "emutls.c"
+    emutls.write_text("#include <stdint.h>\n"
+                      "extern void *__emutls_get_address(void *);\n"
+                      "struct control { uintptr_t size, align, index; void *value; };\n"
+                      "static int initial = 7;\n"
+                      "static struct control key = {sizeof(int), _Alignof(int), 0, &initial};\n"
+                      "int main(void) { int *p = __emutls_get_address(&key); return *p != 7; }\n")
+    for mode in ("-static", "-pie"):
+        run(prefix / "bin/clang", "-O2", mode, emutls, "-o", work / "emutls.elf")
     run(prefix / "bin/lldb", "--version")
     generic = work / "generic.c"
     generic.write_text("typedef unsigned __int128 U;\nextern U __udivti3(U,U);\n"
@@ -315,7 +290,7 @@ def plan(work, linux, prefix, mode, replace):
     else:
         session = state.State(work, SOURCE, linux, mode)
         stages = ['host', 'linux-uapi', 'builtins-generic', 'builtins-linux',
-                  'static-libc', 'static-cxx', 'shared-libc', 'shared-cxx', 'resident']
+                  'static-libc', 'static-cxx', 'shared-libc', 'shared-cxx', 'resident', 'builtins-hosted']
         old_inputs = session.data.get('inputs', {})
         now = {'llvm': state.source_state(SOURCE), 'linux': state.source_state(linux)}
         tool_change = False

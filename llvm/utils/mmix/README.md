@@ -94,3 +94,14 @@ Exact source identities and per-component reuse provenance are recorded in the
 manifest, rather than embedding a Git revision into every host executable
 (`LLVM_APPEND_VC_REV=OFF`). Committing an unrelated libc change therefore does
 not change the compiler's bytes solely to update its version string.
+
+## Hosted compiler runtime
+
+The SDK's final runtime stage includes hosted compiler-rt builtins, built with
+`COMPILER_RT_MMIX_BUILD_HOSTED_BUILTINS=ON` after libc/pthread are available.
+This provides Clang interpreter's emulated-TLS runtime dependency. The native
+entry point reuses this archive; it does not rebuild compiler-rt. An older SDK
+without `__emutls_get_address` is rejected with instructions to update the SDK.
+Bootstrap and Generic/bare-metal builtins remain freestanding. Unchanged SDK
+updates keep the hosted resource archive instead of temporarily restoring the
+bootstrap archive and causing unnecessary links.

@@ -38,6 +38,18 @@ if(CMAKE_C_COMPILER_TARGET MATCHES "^mmix-unknown-linux(-unknown)?$")
   list(APPEND mmix_SOURCES gcc_personality_v0.c int_util.c)
 endif()
 
+# Bootstrap SDK builtins are freestanding. Consumers such as clang-repl need
+# the existing pthread-backed emulated TLS provider once a Linux sysroot exists.
+option(COMPILER_RT_MMIX_BUILD_HOSTED_BUILTINS
+  "Include pthread-backed providers in MMIX Linux builtins" OFF)
+if(COMPILER_RT_MMIX_BUILD_HOSTED_BUILTINS)
+  if(COMPILER_RT_BAREMETAL_BUILD OR
+     NOT CMAKE_C_COMPILER_TARGET MATCHES "^mmix-unknown-linux(-unknown)?$")
+    message(FATAL_ERROR "MMIX hosted builtins require a non-baremetal Linux build")
+  endif()
+  list(APPEND mmix_SOURCES emutls.c)
+endif()
+
 set(mmix_ATOMIC_SOURCES
   mmix/atomic.c)
 

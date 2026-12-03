@@ -47,6 +47,51 @@ class SDKTest(unittest.TestCase):
         return S.publish(self.session.sdk, prefix, replace, smoke, self.work,
                          {'test': True}, discard_previous=discard)
 
+    def test_uapi_export_uses_shared_install_state(self):
+        self.work.mkdir(exist_ok=True)
+        self.file(self.linux, 'Makefile',
+                  b'headers_install:\n\tmkdir -p $(INSTALL_HDR_PATH)/include/linux\n'
+                  b'\tprintf "uapi\\n" > $(INSTALL_HDR_PATH)/include/linux/example.h\n')
+        build = D.Build(self.work, self.session.sdk, 1, self.session)
+        D.linux_headers(build, self.linux, {'revision': 'test'})
+        self.assertEqual((self.session.sdk / 'sysroots' / D.LINUX /
+                          'usr/include/linux/example.h').read_bytes(), b'uapi\n')
+
+    def test_completed_sdk_does_not_restore_bootstrap_archive(self):
+        build = D.Build(self.work, self.session.sdk, 1, self.session)
+        bootstrap = self.work / 'builtins-linux'
+        hosted = self.work / 'builtins-hosted'
+        relative = 'lib/' + D.LINUX + '/libclang_rt.builtins.a'
+        self.file(bootstrap, relative, b'bootstrap')
+        self.file(hosted, relative, b'hosted')
+        resource = self.session.sdk / 'lib/clang/test'
+        installed = resource / relative
+        def install(directory, prefix, *components, owner_stage=None):
+            if 'clang_rt.builtins-mmix' not in components:
+                return
+            with tempfile.TemporaryDirectory(dir=self.work) as temp:
+                export = Path(temp)
+                self.file(export, str(installed.relative_to(self.session.sdk)),
+                          (directory / relative).read_bytes())
+                self.session.install((owner_stage or directory.name) + ':clang_rt.builtins-mmix', export)
+        with patch.object(build, 'configure'), patch.object(build, 'build'), \
+                patch.object(build, 'install', install):
+            build.builtins(bootstrap, D.LINUX, resource)
+            self.assertEqual(installed.read_bytes(), b'bootstrap')
+            build.builtins(hosted, D.LINUX, resource, hosted=True)
+            self.assertEqual(installed.read_bytes(), b'hosted')
+            stamp = installed.stat().st_mtime_ns
+            build.builtins(bootstrap, D.LINUX, resource)
+            self.assertEqual(installed.read_bytes(), b'hosted')
+            self.assertEqual(installed.stat().st_mtime_ns, stamp)
+            self.file(bootstrap, relative, b'changed core')
+            build.builtins(bootstrap, D.LINUX, resource)
+            self.assertEqual(installed.read_bytes(), b'changed core')
+            self.assertFalse(self.session.data['hosted_builtins_ready'])
+            build.builtins(hosted, D.LINUX, resource, hosted=True)
+            self.session.verify()
+            self.assertEqual(installed.read_bytes(), b'hosted')
+
     def test_install_preserves_timestamp_removes_stale_and_protects_owners(self):
         self.file(self.export, 'usr/header.h')
         self.session.install('headers', self.export)

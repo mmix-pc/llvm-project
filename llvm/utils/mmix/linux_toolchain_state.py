@@ -142,7 +142,7 @@ class State:
     def __init__(self, work, source, linux, mode):
         for name in ('sdk', 'state', 'host', 'kernel', 'builtins-generic',
                      'builtins-linux', 'static-libc', 'static-cxx',
-                     'shared-libc', 'shared-cxx', 'resident'):
+                     'shared-libc', 'shared-cxx', 'resident', 'builtins-hosted'):
             if (work / name).is_symlink():
                 raise ValueError('driver-owned directory is a symlink: ' + name)
         self.work = work
