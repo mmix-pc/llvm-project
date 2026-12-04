@@ -270,6 +270,12 @@ function(mmix_check_runtime_mode)
       if(LIBC_MMIX_BUILD_THREADED_LIBC AND component IN_LIST MMIX_UNIX_COMPONENTS)
         continue()
       endif()
+      # NDBM is an optional public provider, not a default Unix component.
+      # Its opt-in must retain the same full-libc admission as the core
+      # services that supplied it before it became independently selectable.
+      if(LIBC_MMIX_BUILD_THREADED_LIBC AND component STREQUAL "NDBM")
+        continue()
+      endif()
       # Nonlocal transfers use per-call storage and the calling thread's kernel
       # register-stack service; they do not introduce shared libc state.
       if(variable STREQUAL "LIBC_MMIX_BUILD_SHARED_LIBC" OR

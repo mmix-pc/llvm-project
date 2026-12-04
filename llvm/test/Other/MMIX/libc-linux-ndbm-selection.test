@@ -1,8 +1,11 @@
 # REQUIRES: mmix-registered-target
 # RUN: split-file %s %t
 # RUN: cmake -DSOURCE=%S/../../../.. -P %t/check.cmake
+# RUN: cmake -DSOURCE=%S/../../../.. -DLIBC_MMIX_BUILD_SHARED_LIBC=ON -P %t/check.cmake
 # RUN: not cmake -DSOURCE=%S/../../../.. -P %t/missing-core.cmake 2>&1 | FileCheck %s
+# RUN: not cmake -DSOURCE=%S/../../../.. -P %t/internal.cmake 2>&1 | FileCheck %s --check-prefix=INTERNAL
 # CHECK: MMIX NDBM requires core string services
+# INTERNAL: MMIX internal lifecycle does not support LIBC_MMIX_BUILD_NDBM
 
 #--- check.cmake
 cmake_minimum_required(VERSION 3.20)
@@ -29,6 +32,8 @@ set(baseline ${TARGET_LIBC_ENTRYPOINTS})
 set(headers ${TARGET_PUBLIC_HEADERS})
 set(LIBC_MMIX_BUILD_NDBM ON CACHE BOOL "" FORCE)
 include(${SOURCE}/libc/config/linux/mmix/Ndbm.cmake)
+include(${SOURCE}/libc/config/linux/mmix/RuntimeMode.cmake)
+mmix_check_runtime_mode()
 include(${SOURCE}/libc/config/linux/mmix/headers.txt)
 foreach(name clearerr close delete error fetch firstkey nextkey open store)
   if(NOT "libc.src.ndbm.dbm_${name}" IN_LIST TARGET_LIBC_ENTRYPOINTS)
@@ -54,3 +59,15 @@ endif()
 cmake_minimum_required(VERSION 3.20)
 set(LIBC_MMIX_BUILD_NDBM ON CACHE BOOL "")
 include(${SOURCE}/libc/config/linux/mmix/Ndbm.cmake)
+
+#--- internal.cmake
+cmake_minimum_required(VERSION 3.20)
+set(LIBC_MMIX_BUILD_NDBM ON)
+set(LIBC_MMIX_BUILD_THREAD_LIFECYCLE ON)
+set(LIBC_MMIX_BUILD_RUNTIME_STATE ON)
+set(LIBC_MMIX_ENABLE_STATIC_TLS ON)
+set(LIBC_CONF_THREAD_MODE LIBC_THREAD_MODE_PLATFORM)
+set(LIBC_CONF_ERRNO_MODE LIBC_ERRNO_MODE_THREAD_LOCAL)
+set(LIBC_COMPILE_OPTIONS_DEFAULT "-ftls-model=local-exec;-fno-lto")
+include(${SOURCE}/libc/config/linux/mmix/RuntimeMode.cmake)
+mmix_check_runtime_mode()
