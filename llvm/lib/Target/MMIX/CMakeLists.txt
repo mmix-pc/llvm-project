@@ -38,6 +38,7 @@ add_llvm_target(MMIXCodeGen
   MMIXDisassembler
   MMIXDesc
   MMIXInfo
+  Analysis
   AsmPrinter
   CodeGen
   CodeGenTypes
@@ -46,6 +47,8 @@ add_llvm_target(MMIXCodeGen
   SelectionDAG
   Support
   Target
+  TargetParser
+  TransformUtils
 
   ADD_TO_COMPONENT
   MMIX
