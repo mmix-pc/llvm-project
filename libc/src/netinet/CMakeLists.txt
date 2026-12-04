@@ -60,6 +60,11 @@ add_entrypoint_object(inet6_rth_getaddr SRCS inet6_rth_getaddr.cpp HDRS inet6_rt
 
 if(LIBC_TARGET_OS_IS_LINUX)
 add_header_library(reserved_port HDRS reserved_port.h DEPENDS libc.include.netinet_in libc.src.sys.socket.bind libc.src.unistd.getpid libc.src.__support.CPP.atomic libc.src.__support.libc_errno libc.hdr.errno_macros)
+add_header_library(source_filter HDRS source_filter.h DEPENDS libc.include.netinet_in libc.src.sys.socket.getsockopt libc.src.sys.socket.setsockopt libc.src.stdlib.malloc libc.src.stdlib.free libc.src.__support.libc_errno libc.hdr.errno_macros)
 add_entrypoint_object(bindresvport SRCS bindresvport.cpp HDRS bindresvport.h DEPENDS .reserved_port libc.src.__support.common)
 add_entrypoint_object(bindresvport6 SRCS bindresvport6.cpp HDRS bindresvport6.h DEPENDS .reserved_port libc.src.__support.common)
+add_entrypoint_object(getipv4sourcefilter SRCS getipv4sourcefilter.cpp HDRS getipv4sourcefilter.h DEPENDS .source_filter libc.src.__support.common)
+add_entrypoint_object(setipv4sourcefilter SRCS setipv4sourcefilter.cpp HDRS setipv4sourcefilter.h DEPENDS .source_filter libc.src.__support.common)
+add_entrypoint_object(getsourcefilter SRCS getsourcefilter.cpp HDRS getsourcefilter.h DEPENDS .source_filter libc.src.__support.common)
+add_entrypoint_object(setsourcefilter SRCS setsourcefilter.cpp HDRS setsourcefilter.h DEPENDS .source_filter libc.src.__support.common)
 endif()

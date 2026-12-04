@@ -62,4 +62,8 @@ list(APPEND TARGET_LIBC_ENTRYPOINTS
   libc.src.netinet.inet6_rth_reverse
   libc.src.netinet.inet6_rth_segments
   libc.src.netinet.inet6_rth_getaddr
+  libc.src.netinet.getipv4sourcefilter
+  libc.src.netinet.setipv4sourcefilter
+  libc.src.netinet.getsourcefilter
+  libc.src.netinet.setsourcefilter
 )

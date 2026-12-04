@@ -352,3 +352,45 @@ functions:
     arguments:
       - type: const void *
       - type: int
+
+  - name: getipv4sourcefilter
+    return_type: int
+    arguments:
+      - type: int
+      - type: struct in_addr
+      - type: struct in_addr
+      - type: uint32_t *
+      - type: uint32_t *
+      - type: struct in_addr *
+
+  - name: setipv4sourcefilter
+    return_type: int
+    arguments:
+      - type: int
+      - type: struct in_addr
+      - type: struct in_addr
+      - type: uint32_t
+      - type: uint32_t
+      - type: const struct in_addr *
+
+  - name: getsourcefilter
+    return_type: int
+    arguments:
+      - type: int
+      - type: uint32_t
+      - type: const struct sockaddr *
+      - type: socklen_t
+      - type: uint32_t *
+      - type: uint32_t *
+      - type: struct sockaddr_storage *
+
+  - name: setsourcefilter
+    return_type: int
+    arguments:
+      - type: int
+      - type: uint32_t
+      - type: const struct sockaddr *
+      - type: socklen_t
+      - type: uint32_t
+      - type: uint32_t
+      - type: const struct sockaddr_storage *
