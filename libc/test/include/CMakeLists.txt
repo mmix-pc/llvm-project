@@ -962,3 +962,19 @@ foreach(language IN ITEMS c cpp)
     DEPENDS libc.include.arpa_ftp libc.include.arpa_tftp libc.include.protocols_talkd
   )
 endforeach()
+
+foreach(language IN ITEMS c cpp)
+  set(telnet_headers_options)
+  if(language STREQUAL "c")
+    list(APPEND telnet_headers_options C_TEST)
+  endif()
+  add_libc_test(
+    telnet_headers_${language}_test
+    ${telnet_headers_options}
+    FULL_BUILD_ONLY
+    SUITE libc_include_tests
+    SRCS telnet_headers_test.${language}
+    HDRS telnet_headers_test.h
+    DEPENDS libc.include.arpa_telnet libc.include.netinet_in_systm
+  )
+endforeach()

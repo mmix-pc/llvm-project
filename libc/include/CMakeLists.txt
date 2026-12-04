@@ -1677,7 +1677,7 @@ add_header_macro(netinet_ether ../libc/include/netinet/ether.yaml netinet/ether.
   DEPENDS .llvm_libc_common_h .llvm-libc-types.struct_ether_addr .netinet_if_ether)
 add_header(net_ethernet PUBLIC HDR net/ethernet.h DEPENDS .netinet_if_ether)
 add_header(net_route PUBLIC HDR net/route.h DEPENDS .net_if .netinet_in)
-add_header(arpa_telnet PUBLIC HDR arpa/telnet.h)
+add_header(arpa_telnet PUBLIC HDR arpa/telnet.h DEPENDS .llvm_libc_common_h)
 add_header(netinet_in_systm PUBLIC HDR netinet/in_systm.h DEPENDS .stdint)
 add_header(arpa_ftp PUBLIC HDR arpa/ftp.h DEPENDS .llvm_libc_common_h)
 add_header(arpa_tftp PUBLIC HDR arpa/tftp.h)
