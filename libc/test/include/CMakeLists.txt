@@ -930,3 +930,19 @@ foreach(language IN ITEMS c cpp)
             libc.include.llvm-libc-types.struct_timeval
   )
 endforeach()
+
+foreach(language IN ITEMS c cpp)
+  set(elf_records_options)
+  if(language STREQUAL "c")
+    list(APPEND elf_records_options C_TEST)
+  endif()
+  add_libc_test(
+    elf_records_${language}_test
+    ${elf_records_options}
+    FULL_BUILD_ONLY
+    SUITE libc_include_tests
+    SRCS elf_records_test.${language}
+    HDRS elf_records_test.h
+    DEPENDS libc.include.elf
+  )
+endforeach()

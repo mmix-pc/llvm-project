@@ -672,6 +672,19 @@ add_header(
     .Elf64_Half
 )
 
+# Extended ELF records used by class-independent object readers.
+add_header(Elf32_Section HDR Elf32_Section.h DEPENDS .Elf32_Half)
+add_header(Elf32_Relr HDR Elf32_Relr.h DEPENDS .Elf32_Word)
+add_header(Elf32_Syminfo HDR Elf32_Syminfo.h DEPENDS .Elf32_Half)
+add_header(Elf32_Move HDR Elf32_Move.h DEPENDS .Elf32_Xword .Elf32_Half .Elf32_Word)
+add_header(Elf32_Lib HDR Elf32_Lib.h DEPENDS .Elf32_Word)
+add_header(Elf64_Section HDR Elf64_Section.h DEPENDS .Elf64_Half)
+add_header(Elf64_Relr HDR Elf64_Relr.h DEPENDS .Elf64_Xword)
+add_header(Elf64_Syminfo HDR Elf64_Syminfo.h DEPENDS .Elf64_Half)
+add_header(Elf64_Move HDR Elf64_Move.h DEPENDS .Elf64_Xword .Elf64_Half)
+add_header(Elf64_Lib HDR Elf64_Lib.h DEPENDS .Elf64_Word)
+add_header(Elf32_Sxword HDR Elf32_Sxword.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
 # Arch-specific types
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_ARCHITECTURE})
   add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/${LIBC_TARGET_ARCHITECTURE})

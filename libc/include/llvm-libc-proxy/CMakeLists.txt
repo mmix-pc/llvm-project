@@ -15,15 +15,21 @@ add_gen_header(
     libc.include.llvm-libc-types.Elf32_Dyn
     libc.include.llvm-libc-types.Elf32_Ehdr
     libc.include.llvm-libc-types.Elf32_Half
+    libc.include.llvm-libc-types.Elf32_Lib
     libc.include.llvm-libc-types.Elf32_Lword
+    libc.include.llvm-libc-types.Elf32_Move
     libc.include.llvm-libc-types.Elf32_Nhdr
     libc.include.llvm-libc-types.Elf32_Off
     libc.include.llvm-libc-types.Elf32_Phdr
     libc.include.llvm-libc-types.Elf32_Rel
     libc.include.llvm-libc-types.Elf32_Rela
+    libc.include.llvm-libc-types.Elf32_Relr
+    libc.include.llvm-libc-types.Elf32_Section
     libc.include.llvm-libc-types.Elf32_Shdr
     libc.include.llvm-libc-types.Elf32_Sword
+    libc.include.llvm-libc-types.Elf32_Sxword
     libc.include.llvm-libc-types.Elf32_Sym
+    libc.include.llvm-libc-types.Elf32_Syminfo
     libc.include.llvm-libc-types.Elf32_Verdaux
     libc.include.llvm-libc-types.Elf32_Verdef
     libc.include.llvm-libc-types.Elf32_Vernaux
@@ -37,16 +43,21 @@ add_gen_header(
     libc.include.llvm-libc-types.Elf64_Dyn
     libc.include.llvm-libc-types.Elf64_Ehdr
     libc.include.llvm-libc-types.Elf64_Half
+    libc.include.llvm-libc-types.Elf64_Lib
     libc.include.llvm-libc-types.Elf64_Lword
+    libc.include.llvm-libc-types.Elf64_Move
     libc.include.llvm-libc-types.Elf64_Nhdr
     libc.include.llvm-libc-types.Elf64_Off
     libc.include.llvm-libc-types.Elf64_Phdr
     libc.include.llvm-libc-types.Elf64_Rel
     libc.include.llvm-libc-types.Elf64_Rela
+    libc.include.llvm-libc-types.Elf64_Relr
+    libc.include.llvm-libc-types.Elf64_Section
     libc.include.llvm-libc-types.Elf64_Shdr
     libc.include.llvm-libc-types.Elf64_Sword
     libc.include.llvm-libc-types.Elf64_Sxword
     libc.include.llvm-libc-types.Elf64_Sym
+    libc.include.llvm-libc-types.Elf64_Syminfo
     libc.include.llvm-libc-types.Elf64_Verdaux
     libc.include.llvm-libc-types.Elf64_Verdef
     libc.include.llvm-libc-types.Elf64_Vernaux

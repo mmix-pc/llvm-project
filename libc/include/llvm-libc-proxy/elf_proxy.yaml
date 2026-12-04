@@ -634,7 +634,95 @@ macros:
     macro_header: sys-auxv-macros.h
   - macro_name: AT_MINSIGSTKSZ
     macro_header: sys-auxv-macros.h
+  # Extended relocation, symbol, move and library records.
+  - macro_name: SHT_RELR
+    macro_value: '19'
+  - macro_name: SHT_NUM
+    macro_value: '20'
+  - macro_name: SHT_GNU_LIBLIST
+    macro_value: '0x6ffffff7'
+  - macro_name: SHT_SUNW_move
+    macro_value: '0x6ffffffa'
+  - macro_name: SHT_SUNW_syminfo
+    macro_value: '0x6ffffffc'
+  - macro_name: SHT_MIPS_LIBLIST
+    macro_value: '0x70000000'
+  - macro_name: DT_RELRSZ
+    macro_value: '35'
+  - macro_name: DT_RELR
+    macro_value: '36'
+  - macro_name: DT_RELRENT
+    macro_value: '37'
+  - macro_name: DT_NUM
+    macro_value: '38'
+  - macro_name: DT_GNU_LIBLISTSZ
+    macro_value: '0x6ffffdf7'
+  - macro_name: DT_MOVEENT
+    macro_value: '0x6ffffdfa'
+  - macro_name: DT_MOVESZ
+    macro_value: '0x6ffffdfb'
+  - macro_name: DT_SYMINSZ
+    macro_value: '0x6ffffdfe'
+  - macro_name: DT_SYMINENT
+    macro_value: '0x6ffffdff'
+  - macro_name: SYMINFO_BT_SELF
+    macro_value: '0xffff'
+  - macro_name: SYMINFO_BT_PARENT
+    macro_value: '0xfffe'
+  - macro_name: SYMINFO_BT_LOWRESERVE
+    macro_value: '0xff00'
+  - macro_name: SYMINFO_FLG_DIRECT
+    macro_value: '0x0001'
+  - macro_name: SYMINFO_FLG_PASSTHRU
+    macro_value: '0x0002'
+  - macro_name: SYMINFO_FLG_COPY
+    macro_value: '0x0004'
+  - macro_name: SYMINFO_FLG_LAZYLOAD
+    macro_value: '0x0008'
+  - macro_name: SYMINFO_NONE
+    macro_value: '0'
+  - macro_name: SYMINFO_CURRENT
+    macro_value: '1'
+  - macro_name: SYMINFO_NUM
+    macro_value: '2'
+  - macro_name: LL_NONE
+    macro_value: '0'
+  - macro_name: LL_EXACT_MATCH
+    macro_value: '1'
+  - macro_name: LL_IGNORE_INT_VER
+    macro_value: '2'
+  - macro_name: LL_REQUIRE_MINOR
+    macro_value: '4'
+  - macro_name: LL_EXPORTS
+    macro_value: '8'
+  - macro_name: LL_DELAY_LOAD
+    macro_value: '16'
+  - macro_name: LL_DELTA
+    macro_value: '32'
+  - macro_name: ELF32_M_SYM
+    macro_header: elf-macros.h
+  - macro_name: ELF32_M_SIZE
+    macro_header: elf-macros.h
+  - macro_name: ELF32_M_INFO
+    macro_header: elf-macros.h
+  - macro_name: ELF64_M_SYM
+    macro_header: elf-macros.h
+  - macro_name: ELF64_M_SIZE
+    macro_header: elf-macros.h
+  - macro_name: ELF64_M_INFO
+    macro_header: elf-macros.h
 types:
+  - type_name: Elf32_Section
+  - type_name: Elf32_Relr
+  - type_name: Elf32_Syminfo
+  - type_name: Elf32_Move
+  - type_name: Elf32_Lib
+  - type_name: Elf64_Section
+  - type_name: Elf64_Relr
+  - type_name: Elf64_Syminfo
+  - type_name: Elf64_Move
+  - type_name: Elf64_Lib
+  - type_name: Elf32_Sxword
   - type_name: Elf32_Addr
   - type_name: Elf32_Chdr
   - type_name: Elf32_Dyn
