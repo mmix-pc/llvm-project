@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import tempfile
 import sys
 import time
@@ -81,6 +82,7 @@ class Build(BuildBase):
                        "-DLLVM_TARGETS_TO_BUILD=MMIX", "-DLLVM_ENABLE_ASSERTIONS=ON",
                        "-DLLVM_INSTALL_UTILS=ON", "-DLLVM_PARALLEL_LINK_JOBS=1",
                        "-DLLVM_APPEND_VC_REV=OFF",
+                       "-DCLANG_CONFIG_FILE_SYSTEM_DIR=../etc/clang",
                        f"-DLLVM_DEFAULT_TARGET_TRIPLE={LINUX}",
                        f"-DCMAKE_INSTALL_PREFIX={self.stage}")
         self.build(self.host)
@@ -195,11 +197,22 @@ class Build(BuildBase):
         self.install(resident, usr, "mmix-shared-libc")
         self.builtins(self.work / "builtins-hosted", LINUX, resource, hosted=True)
         self.generated("driver-config", {
-            f"bin/{LINUX}.cfg": f"--sysroot=<CFGDIR>/../sysroots/{LINUX}\n-pthread\n".encode(),
-            f"bin/{LINUX}-unknown.cfg": f"@{LINUX}.cfg\n".encode()})
+            f"etc/clang/{LINUX}.cfg": f"--sysroot=<CFGDIR>/../../sysroots/{LINUX}\n-pthread\n".encode(),
+            f"etc/clang/{LINUX}-unknown.cfg": f"@{LINUX}.cfg\n".encode()})
 
 
 def smoke(prefix, work):
+    for driver in ("clang", "clang++"):
+        for triple in (LINUX, LINUX + "-unknown"):
+            command = [str(prefix / "bin" / driver), "--target=" + triple,
+                       "-###", "-x", "c", "-c", "/dev/null"]
+            trace = subprocess.check_output(command, stderr=subprocess.STDOUT, text=True)
+            if str(prefix / "etc/clang") not in trace or "Configuration file:" not in trace:
+                raise ValueError("Clang did not discover the SDK configuration")
+            trace = subprocess.check_output(command + ["--no-default-config"],
+                                            stderr=subprocess.STDOUT, text=True)
+            if "Configuration file:" in trace:
+                raise ValueError("Clang ignored --no-default-config")
     if not output(prefix / "bin/clang", "-print-target-triple").startswith(LINUX):
         raise ValueError("unexpected compiler default target")
     c = work / "consumer.c"

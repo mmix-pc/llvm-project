@@ -164,3 +164,18 @@ published; unrelated rootfs files are outside this driver's ownership.
 `llvm-exegesis` is explicitly excluded because it has no MMIX measurement
 backend. `--plan` reports this exclusion. The remaining configured LLVM, Clang
 and LLD tools are built normally.
+
+## Clang driver configuration
+
+The SDK installs its target configuration in `etc/clang` under the SDK prefix.
+Clang searches `../etc/clang` relative to its executable directory. The sysroot
+uses `<CFGDIR>/../../sysroots/mmix-unknown-linux`, so moving the complete SDK
+preserves automatic discovery. The target tool package installs configuration
+in `etc/clang` at its root, for `/etc/clang` in the MMIX system. Native Clang
+uses that absolute system directory and the guest `/` sysroot.
+
+Incremental managed publication removes the previous owned `bin/*.cfg` (SDK)
+or `usr/bin/*.cfg` (native package) files. Unrelated files remain untouched;
+modified owned files retain the usual conflict protection. Both target triple
+spellings keep their configurations, and `--no-default-config` still disables
+automatic configuration loading.

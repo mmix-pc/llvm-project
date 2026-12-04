@@ -113,9 +113,22 @@ class NativeTest(unittest.TestCase):
         flags = self.build.target_flags()
         self.assertIn('-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY', flags)
         self.assertIn('-DCMAKE_TRY_COMPILE_TARGET_TYPE=EXECUTABLE', flags)
+        self.assertIn('-DCLANG_CONFIG_FILE_SYSTEM_DIR=/etc/clang', flags)
         self.assertIn('-DLLVM_TABLEGEN=' + str(self.work / 'generators/bin/llvm-tblgen'), flags)
         self.assertIn('-DCMAKE_CXX_COMPILER=' + str(self.sdk / 'bin/clang++'), flags)
         self.assertFalse(any('EMULATOR' in f for f in flags))
+
+    def test_driver_configuration_migration(self):
+        self.work.mkdir()
+        old = 'usr/bin/' + N.TRIPLE + '.cfg'
+        new = 'etc/clang/' + N.TRIPLE + '.cfg'
+        self.build.generated('driver-config', {old: b'old'})
+        self.write(self.session.sdk, 'usr/bin/local.cfg', b'local')
+        self.build.generated('driver-config', {new: b'new'})
+        self.assertFalse((self.session.sdk / old).exists())
+        self.assertEqual((self.session.sdk / new).read_bytes(), b'new')
+        self.assertEqual((self.session.sdk / 'usr/bin/local.cfg').read_bytes(), b'local')
+        self.session.verify()
 
     def test_compiler_and_provider_invalidation(self):
         target = self.work / 'target'

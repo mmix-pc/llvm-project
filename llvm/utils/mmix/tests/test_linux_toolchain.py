@@ -47,6 +47,19 @@ class SDKTest(unittest.TestCase):
         return S.publish(self.session.sdk, prefix, replace, smoke, self.work,
                          {'test': True}, discard_previous=discard)
 
+    def test_driver_configuration_migration_preserves_unowned_files(self):
+        self.work.mkdir()
+        build = D.Build(self.work, self.session.sdk, 1, self.session)
+        old = 'bin/' + D.LINUX + '.cfg'
+        new = 'etc/clang/' + D.LINUX + '.cfg'
+        build.generated('driver-config', {old: b'old'})
+        self.file(self.session.sdk, 'bin/local.cfg', b'local')
+        build.generated('driver-config', {new: b'new'})
+        self.assertFalse((self.session.sdk / old).exists())
+        self.assertEqual((self.session.sdk / new).read_bytes(), b'new')
+        self.assertEqual((self.session.sdk / 'bin/local.cfg').read_bytes(), b'local')
+        self.session.verify()
+
     def test_uapi_export_uses_shared_install_state(self):
         self.work.mkdir(exist_ok=True)
         self.file(self.linux, 'Makefile',

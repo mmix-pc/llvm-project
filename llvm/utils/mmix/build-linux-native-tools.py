@@ -146,6 +146,7 @@ class NativeBuild(BuildBase):
                  '-DLLVM_INSTALL_UTILS=ON', '-DLLVM_TOOL_LLVM_EXEGESIS_BUILD=OFF',
                  '-DLLVM_BUILD_LLVM_DYLIB=OFF',
                  '-DLLVM_LINK_LLVM_DYLIB=OFF', '-DBUILD_SHARED_LIBS=OFF',
+                 '-DCLANG_CONFIG_FILE_SYSTEM_DIR=/etc/clang',
                  '-DCLANG_DEFAULT_LINKER=lld', '-DCLANG_DEFAULT_RTLIB=compiler-rt',
                  '-DCLANG_DEFAULT_CXX_STDLIB=libc++', '-DCLANG_DEFAULT_UNWINDLIB=libunwind',
                  f'-DLLVM_NATIVE_TOOL_DIR={self.generators}/bin',
@@ -196,8 +197,8 @@ class NativeBuild(BuildBase):
             shutil.copytree(self.resource / 'lib' / TRIPLE, dest, symlinks=True)
             self.session.install('compiler-rt', root)
         self.generated('driver-config', {
-            f'usr/bin/{TRIPLE}.cfg': b'--sysroot=/\n-pthread\n',
-            f'usr/bin/{TRIPLE}-unknown.cfg': f'@{TRIPLE}.cfg\n'.encode()})
+            f'etc/clang/{TRIPLE}.cfg': b'--sysroot=/\n-pthread\n',
+            f'etc/clang/{TRIPLE}-unknown.cfg': f'@{TRIPLE}.cfg\n'.encode()})
 
 
 def elf_interpreter(path):
