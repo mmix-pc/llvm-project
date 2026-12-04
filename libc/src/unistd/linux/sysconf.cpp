@@ -199,8 +199,8 @@ LLVM_LIBC_FUNCTION(long, sysconf, (int name)) {
     return -1;
 #endif
   case _SC_AIO_PRIO_DELTA_MAX:
-#if defined(LIBC_TARGET_ARCH_IS_MMIX) && defined(_POSIX_ASYNCHRONOUS_IO) && \
-    _POSIX_ASYNCHRONOUS_IO > 0
+#if defined(LIBC_TARGET_ARCH_IS_MMIX) && defined(__LLVM_LIBC_MMIX_AIO_PROVIDER) && \
+    __LLVM_LIBC_MMIX_AIO_PROVIDER
     // The MMIX provider ignores aio_reqprio without prioritized I/O support.
     return 0;
 #else

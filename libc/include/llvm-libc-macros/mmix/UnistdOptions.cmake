@@ -135,6 +135,13 @@ function(mmix_configure_unistd_options output)
         aio.aio_cancel aio.aio_suspend aio.lio_listio)
     endif()
   endif()
+  # Provider availability is distinct from complete AIO conformance.
+  # Cross-descriptor aio_fsync ordering remains unsupported (POSIX-180).
+  set(MMIX_AIO_PROVIDER 0)
+  if(MMIX_POSIX_ASYNCHRONOUS_IO STREQUAL "202405L")
+    set(MMIX_AIO_PROVIDER 1)
+  endif()
+  set(MMIX_POSIX_ASYNCHRONOUS_IO "(-1L)")
   mmix_set_posix_option(SAVED_IDS 1
     unistd.setuid unistd.setgid)
   mmix_set_posix_option(JOB_CONTROL 1
@@ -144,6 +151,12 @@ function(mmix_configure_unistd_options output)
   mmix_set_posix_option(TIMEOUTS 200809L
     semaphore.sem_timedwait pthread.pthread_mutex_timedlock
     pthread.pthread_rwlock_timedrdlock pthread.pthread_rwlock_timedwrlock)
+  # Selected entrypoints do not establish these complete option contracts.
+  # Retain Linux behavior for POSIX-192, POSIX-049, POSIX-259/296/303 and
+  # POSIX-300 without advertising conformance to the affected options.
+  foreach(option SPAWN SYNCHRONIZED_IO PRIORITY_SCHEDULING MEMLOCK_RANGE)
+    set(MMIX_POSIX_${option} "(-1L)")
+  endforeach()
   # Robust + PROTECT is rejected by the provider. POSIX/XSI version macros
   # would promise unrelated services and are deliberately not generated.
   configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/unistd-options.h.in"

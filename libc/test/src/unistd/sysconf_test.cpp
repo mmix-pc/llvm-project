@@ -97,8 +97,8 @@ TEST(LlvmLibcSysconfTest, AioLimitsPreserveErrno) {
   EXPECT_EQ(static_cast<int>(libc_errno), EDOM);
   EXPECT_EQ(LIBC_NAMESPACE::sysconf(_SC_AIO_LISTIO_MAX), -1L);
   EXPECT_EQ(static_cast<int>(libc_errno), EDOM);
-#if defined(LIBC_TARGET_ARCH_IS_MMIX) && defined(_POSIX_ASYNCHRONOUS_IO) && \
-    _POSIX_ASYNCHRONOUS_IO > 0
+#if defined(LIBC_TARGET_ARCH_IS_MMIX) && defined(__LLVM_LIBC_MMIX_AIO_PROVIDER) && \
+    __LLVM_LIBC_MMIX_AIO_PROVIDER
   EXPECT_EQ(LIBC_NAMESPACE::sysconf(_SC_AIO_PRIO_DELTA_MAX), 0L);
 #else
   EXPECT_EQ(LIBC_NAMESPACE::sysconf(_SC_AIO_PRIO_DELTA_MAX), -1L);

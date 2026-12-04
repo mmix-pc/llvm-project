@@ -123,7 +123,9 @@ def check(name, enabled, entries=(), *, settings=None,
         if "ROBUST_MUTEX" in enabled and "PI_MUTEX" in enabled:
             expected["THREAD_ROBUST_PRIO_INHERIT"] = 200809
     # Explicit oracles, not a second implementation of the CMake predicate.
-    expected["SPAWN"], expected["ASYNCHRONOUS_IO"] = process_values
+    for option in ("SPAWN", "ASYNCHRONOUS_IO", "SYNCHRONIZED_IO",
+                   "PRIORITY_SCHEDULING", "MEMLOCK_RANGE"):
+        expected[option] = -1
     if source_only:
         expected = {option: -1 for option in expected}
     source = directory / "probe.c"
@@ -131,6 +133,9 @@ def check(name, enabled, entries=(), *, settings=None,
         '#include "llvm-libc-macros/mmix/unistd-macros.h"\n' +
         "".join('_Static_assert(_POSIX_' + option + ' == ' + str(value) +
                 'L, "' + option + '");\n' for option, value in expected.items()) +
+        (('_Static_assert(__LLVM_LIBC_MMIX_AIO_PROVIDER == ' +
+          str(int(process_values[1] > 0)) + ', "AIO provider");\n')
+         if not source_only else '') +
         '#if defined(_POSIX_VERSION) || defined(_XOPEN_VERSION)\n'
         '#error "Do not advertise complete POSIX/XSI conformance"\n#endif\n' +
         '#ifdef _POSIX_PRIORITIZED_IO\n'
