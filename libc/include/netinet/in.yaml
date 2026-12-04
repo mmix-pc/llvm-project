@@ -203,6 +203,18 @@ objects:
   - object_name: in6addr_loopback
     object_type: const struct in6_addr
 functions:
+  - name: bindresvport
+    return_type: int
+    arguments:
+      - type: int
+      - type: struct sockaddr_in *
+
+  - name: bindresvport6
+    return_type: int
+    arguments:
+      - type: int
+      - type: struct sockaddr_in6 *
+
   - name: inet6_option_space
     return_type: int
     arguments:

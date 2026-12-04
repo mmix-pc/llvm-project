@@ -41,6 +41,8 @@ list(APPEND TARGET_LIBC_ENTRYPOINTS
 )
 
 list(APPEND TARGET_LIBC_ENTRYPOINTS
+  libc.src.netinet.bindresvport
+  libc.src.netinet.bindresvport6
   libc.src.netinet.inet6_option_space
   libc.src.netinet.inet6_option_init
   libc.src.netinet.inet6_option_append

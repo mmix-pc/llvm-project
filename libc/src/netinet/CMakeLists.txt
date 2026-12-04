@@ -57,3 +57,9 @@ add_entrypoint_object(inet6_rth_add SRCS inet6_rth_add.cpp HDRS inet6_rth_add.h 
 add_entrypoint_object(inet6_rth_reverse SRCS inet6_rth_reverse.cpp HDRS inet6_rth_reverse.h DEPENDS .ipv6_routing libc.src.__support.common)
 add_entrypoint_object(inet6_rth_segments SRCS inet6_rth_segments.cpp HDRS inet6_rth_segments.h DEPENDS .ipv6_routing libc.src.__support.common)
 add_entrypoint_object(inet6_rth_getaddr SRCS inet6_rth_getaddr.cpp HDRS inet6_rth_getaddr.h DEPENDS .ipv6_routing libc.src.__support.common)
+
+if(LIBC_TARGET_OS_IS_LINUX)
+add_header_library(reserved_port HDRS reserved_port.h DEPENDS libc.include.netinet_in libc.src.sys.socket.bind libc.src.unistd.getpid libc.src.__support.CPP.atomic libc.src.__support.libc_errno libc.hdr.errno_macros)
+add_entrypoint_object(bindresvport SRCS bindresvport.cpp HDRS bindresvport.h DEPENDS .reserved_port libc.src.__support.common)
+add_entrypoint_object(bindresvport6 SRCS bindresvport6.cpp HDRS bindresvport6.h DEPENDS .reserved_port libc.src.__support.common)
+endif()
