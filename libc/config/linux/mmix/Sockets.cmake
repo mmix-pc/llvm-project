@@ -66,4 +66,6 @@ list(APPEND TARGET_LIBC_ENTRYPOINTS
   libc.src.netinet.setipv4sourcefilter
   libc.src.netinet.getsourcefilter
   libc.src.netinet.setsourcefilter
+  libc.src.netinet.ether_ntohost
+  libc.src.netinet.ether_line
 )

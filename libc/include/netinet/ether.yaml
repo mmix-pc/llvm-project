@@ -27,3 +27,16 @@ functions:
     arguments:
       - type: const char *
       - type: struct ether_addr *
+
+  - name: ether_ntohost
+    return_type: int
+    arguments:
+      - type: char *
+      - type: const struct ether_addr *
+
+  - name: ether_line
+    return_type: int
+    arguments:
+      - type: const char *
+      - type: struct ether_addr *
+      - type: char *
