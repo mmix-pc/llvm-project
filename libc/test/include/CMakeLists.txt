@@ -959,6 +959,6 @@ foreach(language IN ITEMS c cpp)
     SUITE libc_include_tests
     SRCS protocol_headers_test.${language}
     HDRS protocol_headers_test.h
-    DEPENDS libc.include.arpa_ftp libc.include.arpa_tftp libc.include.stdint
+    DEPENDS libc.include.arpa_ftp libc.include.arpa_tftp libc.include.protocols_talkd
   )
 endforeach()

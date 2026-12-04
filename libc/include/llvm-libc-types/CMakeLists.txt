@@ -920,3 +920,5 @@ add_header(struct_lastlog HDR struct_lastlog.h DEPENDS .time_t)
 add_header(struct_utimbuf HDR struct_utimbuf.h DEPENDS .time_t)
 
 add_header(struct_ar_hdr HDR struct_ar_hdr.h)
+
+add_header(struct_osockaddr HDR struct_osockaddr.h)
