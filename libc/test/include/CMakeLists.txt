@@ -946,3 +946,19 @@ foreach(language IN ITEMS c cpp)
     DEPENDS libc.include.elf
   )
 endforeach()
+
+foreach(language IN ITEMS c cpp)
+  set(protocol_headers_options)
+  if(language STREQUAL "c")
+    list(APPEND protocol_headers_options C_TEST)
+  endif()
+  add_libc_test(
+    protocol_headers_${language}_test
+    ${protocol_headers_options}
+    FULL_BUILD_ONLY
+    SUITE libc_include_tests
+    SRCS protocol_headers_test.${language}
+    HDRS protocol_headers_test.h
+    DEPENDS libc.include.arpa_ftp libc.include.arpa_tftp libc.include.stdint
+  )
+endforeach()
