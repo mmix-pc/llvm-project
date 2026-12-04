@@ -202,4 +202,141 @@ objects:
     object_type: const struct in6_addr
   - object_name: in6addr_loopback
     object_type: const struct in6_addr
-functions: []
+functions:
+  - name: inet6_option_space
+    return_type: int
+    arguments:
+      - type: int
+
+  - name: inet6_option_init
+    return_type: int
+    arguments:
+      - type: void *
+      - type: struct cmsghdr **
+      - type: int
+
+  - name: inet6_option_append
+    return_type: int
+    arguments:
+      - type: struct cmsghdr *
+      - type: const uint8_t *
+      - type: int
+      - type: int
+
+  - name: inet6_option_alloc
+    return_type: uint8_t *
+    arguments:
+      - type: struct cmsghdr *
+      - type: int
+      - type: int
+      - type: int
+
+  - name: inet6_option_next
+    return_type: int
+    arguments:
+      - type: const struct cmsghdr *
+      - type: uint8_t **
+
+  - name: inet6_option_find
+    return_type: int
+    arguments:
+      - type: const struct cmsghdr *
+      - type: uint8_t **
+      - type: int
+
+  - name: inet6_opt_init
+    return_type: int
+    arguments:
+      - type: void *
+      - type: socklen_t
+
+  - name: inet6_opt_append
+    return_type: int
+    arguments:
+      - type: void *
+      - type: socklen_t
+      - type: int
+      - type: uint8_t
+      - type: socklen_t
+      - type: uint8_t
+      - type: void **
+
+  - name: inet6_opt_finish
+    return_type: int
+    arguments:
+      - type: void *
+      - type: socklen_t
+      - type: int
+
+  - name: inet6_opt_set_val
+    return_type: int
+    arguments:
+      - type: void *
+      - type: int
+      - type: void *
+      - type: socklen_t
+
+  - name: inet6_opt_next
+    return_type: int
+    arguments:
+      - type: void *
+      - type: socklen_t
+      - type: int
+      - type: uint8_t *
+      - type: socklen_t *
+      - type: void **
+
+  - name: inet6_opt_find
+    return_type: int
+    arguments:
+      - type: void *
+      - type: socklen_t
+      - type: int
+      - type: uint8_t
+      - type: socklen_t *
+      - type: void **
+
+  - name: inet6_opt_get_val
+    return_type: int
+    arguments:
+      - type: void *
+      - type: int
+      - type: void *
+      - type: socklen_t
+
+  - name: inet6_rth_space
+    return_type: socklen_t
+    arguments:
+      - type: int
+      - type: int
+
+  - name: inet6_rth_init
+    return_type: void *
+    arguments:
+      - type: void *
+      - type: socklen_t
+      - type: int
+      - type: int
+
+  - name: inet6_rth_add
+    return_type: int
+    arguments:
+      - type: void *
+      - type: const struct in6_addr *
+
+  - name: inet6_rth_reverse
+    return_type: int
+    arguments:
+      - type: const void *
+      - type: void *
+
+  - name: inet6_rth_segments
+    return_type: int
+    arguments:
+      - type: const void *
+
+  - name: inet6_rth_getaddr
+    return_type: struct in6_addr *
+    arguments:
+      - type: const void *
+      - type: int

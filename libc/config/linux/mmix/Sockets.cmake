@@ -39,3 +39,25 @@ list(APPEND TARGET_LIBC_ENTRYPOINTS
   libc.src.sys.socket.shutdown
   libc.src.sys.socket.sockatmark
 )
+
+list(APPEND TARGET_LIBC_ENTRYPOINTS
+  libc.src.netinet.inet6_option_space
+  libc.src.netinet.inet6_option_init
+  libc.src.netinet.inet6_option_append
+  libc.src.netinet.inet6_option_alloc
+  libc.src.netinet.inet6_option_next
+  libc.src.netinet.inet6_option_find
+  libc.src.netinet.inet6_opt_init
+  libc.src.netinet.inet6_opt_append
+  libc.src.netinet.inet6_opt_finish
+  libc.src.netinet.inet6_opt_set_val
+  libc.src.netinet.inet6_opt_next
+  libc.src.netinet.inet6_opt_find
+  libc.src.netinet.inet6_opt_get_val
+  libc.src.netinet.inet6_rth_space
+  libc.src.netinet.inet6_rth_init
+  libc.src.netinet.inet6_rth_add
+  libc.src.netinet.inet6_rth_reverse
+  libc.src.netinet.inet6_rth_segments
+  libc.src.netinet.inet6_rth_getaddr
+)

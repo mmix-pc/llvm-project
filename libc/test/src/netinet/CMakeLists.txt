@@ -36,3 +36,25 @@ add_libc_test(
     libc.src.arpa.inet.htons
     libc.src.string.memcmp
 )
+
+add_libc_test(
+  ipv6_extensions_test
+  FULL_BUILD_ONLY
+  SUITE libc_netinet_unittests
+  SRCS ipv6_extensions_test.cpp
+  DEPENDS
+    libc.src.netinet.inet6_opt_init
+    libc.src.netinet.inet6_opt_append
+    libc.src.netinet.inet6_opt_finish
+    libc.src.netinet.inet6_opt_next
+    libc.src.netinet.inet6_opt_find
+    libc.src.netinet.inet6_opt_set_val
+    libc.src.netinet.inet6_opt_get_val
+    libc.src.netinet.inet6_option_init
+    libc.src.netinet.inet6_option_alloc
+    libc.src.netinet.inet6_option_next
+    libc.src.netinet.inet6_rth_init
+    libc.src.netinet.inet6_rth_add
+    libc.src.netinet.inet6_rth_reverse
+    libc.src.netinet.inet6_rth_getaddr
+)
