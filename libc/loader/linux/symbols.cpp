@@ -86,8 +86,17 @@ SymbolError StartupSymbols::resolve(size_t requester, Address index,
       (symbol.st_shndx != SHN_UNDEF && object.metadata->symbol_is_local(index));
   if (symbol.st_shndx != SHN_UNDEF && internal)
     return definition(requester, index, out);
-  SymbolError error =
-      internal ? SymbolError::Undefined : lookup(name, out, version);
+  // Symbolic objects prepend only themselves to the relocation scope, not
+  // their dependencies. Explicit handle/global lookup keeps its usual order.
+  SymbolError error = SymbolError::Undefined;
+  if (!internal) {
+    Address own;
+    if (object.metadata->binds_symbolically() &&
+        object.metadata->find_definition(name, own, version))
+      error = definition(requester, own, out);
+    else
+      error = lookup(name, out, version);
+  }
   if (error == SymbolError::None &&
       out.tls != ((symbol.st_info & 15) == STT_TLS))
     return SymbolError::Type;

@@ -113,6 +113,22 @@ extern "C" int main() {
   CHECK(scope.lookup(text("foo"), value) == SymbolError::None &&
         value.object == 0);
 
+  VersionFixture competing(true);
+  CHECK(open(competing, 2) == DynamicError::None);
+  provider.set(DT_FLAGS, DF_BIND_NOW | DF_SYMBOLIC);
+  CHECK(open(provider, 0) == DynamicError::None);
+  // Self-first binding must preserve nondefault and default version identity.
+  CHECK(scope.resolve(1, 1, value) == SymbolError::None &&
+        value.object == 1 && value.symbol == 1);
+  CHECK(scope.resolve(1, 2, value) == SymbolError::None &&
+        value.object == 1 && value.symbol == 2);
+  CHECK(scope.resolve(2, 1, value) == SymbolError::None && value.object == 0);
+  CHECK(scope.lookup(text("foo"), value, text("V1")) == SymbolError::None &&
+        value.object == 0);
+  provider.set(DT_FLAGS, DF_BIND_NOW);
+  CHECK(open(provider, 0) == DynamicError::None);
+  CHECK(open(plain, 2) == DynamicError::None);
+
   // Weak dependency flags do not make a strong unresolved reference weak.
   consumer.put(0xe14, 2, VER_FLG_WEAK);
   CHECK(open(consumer, 1) == DynamicError::None);

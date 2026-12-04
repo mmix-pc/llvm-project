@@ -70,6 +70,18 @@ extern "C" int main() {
   CHECK(success.bytes[0x4808] == 0xa5);
   CHECK(success.get(0x810) == 0x2000); // RELA addend remains unchanged.
 
+  const Address symbolic_tags[] = {DT_FLAGS, DT_SYMBOLIC};
+  for (Address tag : symbolic_tags) {
+    SelfFixture symbolic;
+    symbolic.dynamic(3, tag, tag == DT_FLAGS ? DF_SYMBOLIC | DF_BIND_NOW : 0);
+    CHECK(symbolic.open() == ElfError::None);
+    CHECK(symbolic.relocate() == RelocationError::None);
+    CHECK(symbolic.get(0x4800) == bias + 0x2000);
+    // Symbolic does not admit symbol-based bootstrap relocations.
+    symbolic.rela(1, 0x4809, (Address(1) << 32) | 42, 0);
+    CHECK(symbolic.relocate() == RelocationError::Unsupported);
+  }
+
   struct Mutation {
     unsigned offset;
     Address value;
@@ -102,10 +114,8 @@ extern "C" int main() {
       {0x4030, DT_REL, RelocationError::Unsupported},
       {0x4030, DT_JMPREL, RelocationError::Unsupported},
       {0x4030, DT_TEXTREL, RelocationError::Unsupported},
-      {0x4030, DT_SYMBOLIC, RelocationError::Unsupported},
       {0x4030, DT_AUDIT, RelocationError::Unsupported},
       {0x4030, 0x70000001, RelocationError::Unsupported},
-      {0x4030, DT_FLAGS, RelocationError::Unsupported}, // Value 2 is SYMBOLIC.
       {0x4030, DT_FLAGS_1, RelocationError::Unsupported},
   };
   for (const auto &m : bad) {

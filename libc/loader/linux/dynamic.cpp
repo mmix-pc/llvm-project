@@ -430,6 +430,7 @@ static bool tag_field(Address tag, DynamicTag &out) {
     FIELD(DT_FLAGS, Flags);
     FIELD(DT_FLAGS_1, Flags1);
     FIELD(DT_BIND_NOW, BindNow);
+    FIELD(DT_SYMBOLIC, Symbolic);
     FIELD(DT_DEBUG, Debug);
     FIELD(DT_CHECKSUM, Checksum);
     FIELD(DT_VERSYM, Versym);
@@ -1154,7 +1155,8 @@ DynamicError DynamicInfo::parse(const ElfImage &image,
   };
   auto val = [this](DynamicTag t) { return values[slot(t)]; };
   tls_required |= (val(DynamicTag::Flags) & DF_STATIC_TLS) != 0;
-  if ((val(DynamicTag::Flags) & ~Address(DF_BIND_NOW | DF_STATIC_TLS)) ||
+  if ((val(DynamicTag::Flags) &
+       ~Address(DF_BIND_NOW | DF_STATIC_TLS | DF_SYMBOLIC)) ||
       (val(DynamicTag::Flags1) &
        ~Address(DF_1_NOW | DF_1_PIE | DF_1_NODELETE)) ||
       ((val(DynamicTag::Flags1) & DF_1_PIE) &&

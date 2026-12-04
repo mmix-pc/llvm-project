@@ -91,6 +91,7 @@ RelocationError relocate_self(const ElfImage &image,
     Flags,
     Flags1,
     BindNow,
+    Symbolic,
     Checksum,
     Count
   };
@@ -148,6 +149,10 @@ RelocationError relocate_self(const ElfImage &image,
     case DT_BIND_NOW:
       f = BindNow;
       break;
+    case DT_SYMBOLIC:
+      // Self relocation already admits only local RELATIVE writes.
+      f = Symbolic;
+      break;
     case DT_CHECKSUM:
       f = Checksum;
       break;
@@ -163,7 +168,8 @@ RelocationError relocate_self(const ElfImage &image,
   }
   if (!terminated)
     return RelocationError::Dynamic;
-  if (((seen & (1U << Flags)) && (values[Flags] & ~Address(DF_BIND_NOW))) ||
+  if (((seen & (1U << Flags)) &&
+       (values[Flags] & ~Address(DF_BIND_NOW | DF_SYMBOLIC))) ||
       ((seen & (1U << Flags1)) && (values[Flags1] & ~Address(DF_1_NOW))))
     return RelocationError::Unsupported;
   auto has = [seen](Field f) { return (seen & (1U << f)) != 0; };

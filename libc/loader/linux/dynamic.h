@@ -58,6 +58,7 @@ enum class DynamicTag {
   Flags,
   Flags1,
   BindNow,
+  Symbolic,
   Debug,
   Checksum,
   Versym,
@@ -143,6 +144,10 @@ public:
     return valid && (seen & (Address(1) << static_cast<unsigned>(tag)));
   }
   bool requires_tls() const { return valid && tls_required; }
+  bool binds_symbolically() const {
+    return has(DynamicTag::Symbolic) ||
+           (value(DynamicTag::Flags) & DF_SYMBOLIC);
+  }
   Address value(DynamicTag tag) const {
     return has(tag) ? values[static_cast<unsigned>(tag)] : 0;
   }

@@ -28,6 +28,7 @@ extern "C" int main() {
                             image) == ElfError::None);
   CHECK(DynamicInfo::open(image, info) == DynamicError::None);
   CHECK(info.is_for(image));
+  CHECK(!info.binds_symbolically());
   ElfImage other_image = image;
   CHECK(!info.is_for(other_image));
   CHECK(info.symbol_count() == 2 && info.needed_count() == 2 &&
@@ -234,7 +235,19 @@ extern "C" int main() {
                               image) == ElfError::None);
     CHECK(DynamicInfo::open(image, info) != DynamicError::None);
   }
-  const Address unsupported[] = {DT_SYMBOLIC,    DT_TEXTREL,     DT_REL,
+  // Both encodings may coexist; a repeated singleton is still malformed.
+  DynamicFixture symbolic;
+  symbolic.set(DT_FLAGS, DF_BIND_NOW | DF_SYMBOLIC);
+  symbolic.put(symbolic.at(DT_CHECKSUM), 8, DT_SYMBOLIC);
+  CHECK(ElfImage::open_file(symbolic.view(), ImageRole::SharedObject, bias,
+                           page, image) == ElfError::None);
+  CHECK(DynamicInfo::open(image, info) == DynamicError::None);
+  CHECK(info.binds_symbolically());
+  symbolic.put(symbolic.at(DT_BIND_NOW), 8, DT_SYMBOLIC);
+  CHECK(DynamicInfo::open(image, info) == DynamicError::Duplicate);
+  CHECK(!info.binds_symbolically());
+
+  const Address unsupported[] = {DT_TEXTREL,     DT_REL,
                                  DT_RELR,        DT_JMPREL,      DT_PLTREL,
                                  DT_PLTRELSZ,    DT_AUDIT,       DT_DEPAUDIT,
                                  DT_TLSDESC_PLT, DT_TLSDESC_GOT, 0x70000001};

@@ -196,6 +196,40 @@ extern "C" int main() {
   CHECK(reopen());
   CHECK(scope.lookup(foo(), value) == SymbolError::None && value.object == 0);
 
+  // Either ELF spelling gives the requester precedence for relocation only.
+  // This includes weak definitions and data/function pointer relocations.
+  const unsigned types[] = {STT_FUNC, STT_OBJECT};
+  const unsigned bindings[] = {STB_GLOBAL, STB_WEAK};
+  for (unsigned mode = 0; mode != 3; ++mode) {
+    for (unsigned type : types) {
+      for (unsigned binding : bindings) {
+        for (auto &file : files)
+          file = Symbols();
+        files[1].define(binding, STV_DEFAULT, 1, 0x2004, type);
+        if (mode != 1)
+          files[1].set(DT_FLAGS, DF_BIND_NOW | DF_SYMBOLIC);
+        if (mode != 0)
+          files[1].put(files[1].at(DT_CHECKSUM), 8, DT_SYMBOLIC);
+        CHECK(reopen());
+        CHECK(metadata[1].binds_symbolically());
+        CHECK(scope.resolve(1, 1, value) == SymbolError::None &&
+              value.object == 1 && value.address == bias + 0x100000 + 0x2004);
+        CHECK(scope.lookup(foo(), value) == SymbolError::None && value.object == 0);
+        CHECK(scope.resolve(2, 1, value) == SymbolError::None && value.object == 0);
+        // Undefined imports retain the existing scope and weak-zero behavior.
+        files[1].define(binding, STV_DEFAULT, SHN_UNDEF, 0, type);
+        CHECK(reopen());
+        CHECK(scope.resolve(1, 1, value) == SymbolError::None && value.object == 0);
+        files[0].define(STB_GLOBAL, STV_DEFAULT, SHN_UNDEF, 0, type);
+        files[2].define(STB_GLOBAL, STV_DEFAULT, SHN_UNDEF, 0, type);
+        CHECK(reopen());
+        CHECK(scope.resolve(1, 1, value) ==
+              (binding == STB_WEAK ? SymbolError::None : SymbolError::Undefined));
+        CHECK(value.weak_zero == (binding == STB_WEAK));
+      }
+    }
+  }
+
   CHECK(StartupSymbols::open({}, scope) == SymbolError::Scope);
   CHECK(scope.resolve(0, 1, value) == SymbolError::Scope);
   puts("loader startup symbol binding, visibility and reference checks passed");
