@@ -16,6 +16,7 @@
 #include "hdr/types/wint_t.h"
 #include "src/__support/CPP/atomic.h"
 #include "src/__support/CPP/new.h"
+#include "src/__support/CPP/scope.h"
 #include "src/__support/error_or.h"
 #include "src/__support/macros/config.h"
 #include "src/__support/macros/properties/architectures.h"
@@ -384,9 +385,13 @@ public:
     // A replacement backend may be destroyed by close; the original storage
     // survives until its separate destroy callback runs.
     auto *destroy = destroy_object;
+    // Application close callbacks may unwind. The association is already
+    // consumed, so reclaim separate object storage on either exit path.
+    cpp::scope_exit reclaim([&] {
+      if (destroy)
+        destroy(this);
+    });
     int close_error = platform_close(get_backend());
-    if (destroy)
-      destroy(this);
     return flush_error ? flush_error : close_error;
   }
 

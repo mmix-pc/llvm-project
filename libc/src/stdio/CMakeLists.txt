@@ -98,6 +98,9 @@ add_entrypoint_object(
     libc.hdr.types.FILE
     libc.src.__support.CPP.new
     libc.src.__support.File.file
+    libc.hdr.errno_macros
+    libc.src.__support.alloc_checker
+    libc.src.errno.errno
 )
 
 add_entrypoint_object(

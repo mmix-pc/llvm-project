@@ -246,3 +246,58 @@ TEST_F(LlvmLibcFOpenCookieTest, WriteUpdateCookieTest) {
   ASSERT_EQ(LIBC_NAMESPACE::fclose(f), 0);
   free(ss);
 }
+
+TEST_F(LlvmLibcFOpenCookieTest, InvalidMode) {
+  cookie_io_functions_t ops = {};
+  EXPECT_EQ(LIBC_NAMESPACE::fopencookie(nullptr, "invalid", ops), nullptr);
+  EXPECT_EQ(int(libc_errno), EINVAL);
+  libc_errno = 0;
+}
+
+TEST_F(LlvmLibcFOpenCookieTest, MissingCallbacks) {
+  cookie_io_functions_t ops = {};
+  ::FILE *f = LIBC_NAMESPACE::fopencookie(nullptr, "r+", ops);
+  ASSERT_NE(f, nullptr);
+  char byte;
+  EXPECT_EQ(LIBC_NAMESPACE::fread(&byte, 1, 1, f), size_t(0));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  EXPECT_EQ(LIBC_NAMESPACE::feof(f), 0);
+  EXPECT_EQ(int(libc_errno), EBADF);
+  LIBC_NAMESPACE::clearerr(f);
+  EXPECT_EQ(LIBC_NAMESPACE::fseek(f, 0, SEEK_SET), -1);
+  EXPECT_EQ(int(libc_errno), ESPIPE);
+  EXPECT_EQ(LIBC_NAMESPACE::fclose(f), 0);
+  libc_errno = 0;
+}
+
+TEST_F(LlvmLibcFOpenCookieTest, CallbackErrorsAndCloseOwnership) {
+  int closes = 0;
+  cookie_io_functions_t ops = {};
+  ops.read = [](void *, char *, size_t) -> ssize_t {
+    libc_errno = EIO;
+    return -1;
+  };
+  ops.seek = [](void *, off64_t *, int) -> int {
+    libc_errno = EOVERFLOW;
+    return -1;
+  };
+  ops.close = [](void *p) -> int {
+    ++*static_cast<int *>(p);
+    libc_errno = EACCES;
+    return -1;
+  };
+  ::FILE *f = LIBC_NAMESPACE::fopencookie(&closes, "r", ops);
+  ASSERT_NE(f, nullptr);
+  char byte;
+  EXPECT_EQ(LIBC_NAMESPACE::fread(&byte, 1, 1, f), size_t(0));
+  EXPECT_NE(LIBC_NAMESPACE::ferror(f), 0);
+  EXPECT_EQ(int(libc_errno), EIO);
+  EXPECT_EQ(LIBC_NAMESPACE::fseek(f, 0, SEEK_SET), -1);
+  EXPECT_EQ(int(libc_errno), EOVERFLOW);
+  EXPECT_EQ(LIBC_NAMESPACE::fclose(f), EOF);
+  EXPECT_EQ(closes, 1);
+  EXPECT_EQ(int(libc_errno), EACCES);
+  // Closing with an error still removes the stream from global traversal.
+  EXPECT_EQ(LIBC_NAMESPACE::fflush(nullptr), 0);
+  libc_errno = 0;
+}
