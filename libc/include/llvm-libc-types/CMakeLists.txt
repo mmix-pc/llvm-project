@@ -922,3 +922,33 @@ add_header(struct_utimbuf HDR struct_utimbuf.h DEPENDS .time_t)
 add_header(struct_ar_hdr HDR struct_ar_hdr.h)
 
 add_header(struct_osockaddr HDR struct_osockaddr.h)
+
+add_header(struct_ip6_mtuinfo HDR struct_ip6_mtuinfo.h DEPENDS libc.include.llvm-libc-macros.stdint_macros .struct_sockaddr_in6)
+
+add_header(struct_tcp_info HDR struct_tcp_info.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_md5sig HDR struct_tcp_md5sig.h DEPENDS libc.include.llvm-libc-macros.stdint_macros .struct_sockaddr_storage)
+
+add_header(struct_tcp_diag_md5sig HDR struct_tcp_diag_md5sig.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_ao_add HDR struct_tcp_ao_add.h DEPENDS libc.include.llvm-libc-macros.stdint_macros .struct_sockaddr_storage)
+
+add_header(struct_tcp_ao_del HDR struct_tcp_ao_del.h DEPENDS libc.include.llvm-libc-macros.stdint_macros .struct_sockaddr_storage)
+
+add_header(struct_tcp_ao_info_opt HDR struct_tcp_ao_info_opt.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_ao_getsockopt HDR struct_tcp_ao_getsockopt.h DEPENDS libc.include.llvm-libc-macros.stdint_macros .struct_sockaddr_storage)
+
+add_header(struct_tcp_ao_repair HDR struct_tcp_ao_repair.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_repair_opt HDR struct_tcp_repair_opt.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_cookie_transactions HDR struct_tcp_cookie_transactions.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_repair_window HDR struct_tcp_repair_window.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcp_zerocopy_receive HDR struct_tcp_zerocopy_receive.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(struct_tcphdr HDR struct_tcphdr.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)
+
+add_header(tcp_seq HDR tcp_seq.h DEPENDS libc.include.llvm-libc-macros.stdint_macros)

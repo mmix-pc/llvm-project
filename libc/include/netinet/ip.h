@@ -56,4 +56,54 @@ struct ip {
   struct in_addr ip_src, ip_dst;
 };
 #endif
+
+#define IPFRAGTTL 60
+#define IPOPT_DEBMEAS 0x40
+#define IPOPT_SATID 136
+#define IPOPT_SECURITY 130
+#define IPOPT_SECUR_CONFID 0xf135
+#define IPOPT_SECUR_EFTO 0x789a
+#define IPOPT_SECUR_MMMM 0xbc4d
+#define IPOPT_SECUR_RESTR 0xaf13
+#define IPOPT_SECUR_SECRET 0xd788
+#define IPOPT_SECUR_TOPSECRET 0x6bc5
+#define IPOPT_SECUR_UNCLASS 0x0000
+#define IPTOS_DSCP_LE 0x04
+#define IPTOS_DSCP_VA 0xb0
+#define IPTOS_ECN(x) ((x) & IPTOS_ECN_MASK)
+#define IPTOS_ECN_CE 0x03
+#define IPTOS_ECN_ECT0 0x02
+#define IPTOS_ECN_ECT1 0x01
+#define IPTOS_ECN_MASK 0x03
+#define IPTOS_ECN_NOT_ECT 0x00
+#define IPTTLDEC 1
+#define IP_MSS 576
+
+struct timestamp {
+  uint8_t len;
+  uint8_t ptr;
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  unsigned int flags : 4;
+  unsigned int overflow : 4;
+#else
+  unsigned int overflow : 4;
+  unsigned int flags : 4;
+#endif
+  uint32_t data[9];
+};
+
+struct ip_timestamp {
+  uint8_t ipt_code;
+  uint8_t ipt_len;
+  uint8_t ipt_ptr;
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+  unsigned int ipt_flg : 4;
+  unsigned int ipt_oflw : 4;
+#else
+  unsigned int ipt_oflw : 4;
+  unsigned int ipt_flg : 4;
+#endif
+  uint32_t data[9];
+};
+
 #endif

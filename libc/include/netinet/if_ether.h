@@ -4,9 +4,9 @@
 
 #ifndef LLVM_LIBC_NETINET_IF_ETHER_H
 #define LLVM_LIBC_NETINET_IF_ETHER_H
+#include "../llvm-libc-types/struct_ether_addr.h"
 #include <linux/if_ether.h>
 #include <net/if_arp.h>
-#include "../llvm-libc-types/struct_ether_addr.h"
 struct ether_header {
   unsigned char ether_dhost[ETH_ALEN];
   unsigned char ether_shost[ETH_ALEN];
@@ -38,4 +38,28 @@ struct ether_arp {
 #define ETHERTYPE_REVARP ETH_P_RARP
 #define ETHERTYPE_IPV6 ETH_P_IPV6
 #define ETHERTYPE_VLAN ETH_P_8021Q
+
+#define ETHERMIN (ETHER_MIN_LEN - ETHER_HDR_LEN - ETHER_CRC_LEN)
+#define ETHERTYPE_AARP 0x80F3
+#define ETHERTYPE_AT 0x809B
+#define ETHERTYPE_IPX 0x8137
+#define ETHERTYPE_LOOPBACK 0x9000
+#define ETHERTYPE_NTRAILER 16
+#define ETHERTYPE_PUP 0x0200
+#define ETHERTYPE_SPRITE 0x0500
+#define ETHERTYPE_TRAIL 0x1000
+#define ETHER_IS_VALID_LEN(foo)                                                \
+  ((foo) >= ETHER_MIN_LEN && (foo) <= ETHER_MAX_LEN)
+#define ETHER_MAP_IP_MULTICAST(ipaddr, enaddr)                                 \
+  do {                                                                         \
+    const unsigned char *__llvm_ip = (const unsigned char *)(ipaddr);          \
+    unsigned char *__llvm_mac = (unsigned char *)(enaddr);                     \
+    __llvm_mac[0] = 1;                                                         \
+    __llvm_mac[1] = 0;                                                         \
+    __llvm_mac[2] = 0x5e;                                                      \
+    __llvm_mac[3] = __llvm_ip[1] & 0x7f;                                       \
+    __llvm_mac[4] = __llvm_ip[2];                                              \
+    __llvm_mac[5] = __llvm_ip[3];                                              \
+  } while (0)
+
 #endif

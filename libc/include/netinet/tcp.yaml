@@ -1,6 +1,8 @@
 header: netinet/tcp.h
 standards: [posix]
 macros:
+  - macro_name: TCPI_ECN_MODE_ACCECN
+    macro_header: netinet-tcp-extensions.h
   - macro_name: SOL_TCP
     macro_value: 6
   - macro_name: TCP_NODELAY
@@ -95,7 +97,21 @@ macros:
     macro_value: 46
   - macro_name: TCP_CM_INQ
     macro_value: TCP_INQ
-types: []
+types:
+  - type_name: tcp_seq
+  - type_name: struct_tcphdr
+  - type_name: struct_tcp_zerocopy_receive
+  - type_name: struct_tcp_repair_window
+  - type_name: struct_tcp_cookie_transactions
+  - type_name: struct_tcp_repair_opt
+  - type_name: struct_tcp_ao_repair
+  - type_name: struct_tcp_ao_getsockopt
+  - type_name: struct_tcp_ao_info_opt
+  - type_name: struct_tcp_ao_del
+  - type_name: struct_tcp_ao_add
+  - type_name: struct_tcp_diag_md5sig
+  - type_name: struct_tcp_md5sig
+  - type_name: struct_tcp_info
 enums: []
 objects: []
 functions: []

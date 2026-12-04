@@ -1,0 +1,132 @@
+//===----------------------------------------------------------------------===//
+//
+// Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.
+// See https://llvm.org/LICENSE.txt for license information.
+// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+//
+//===----------------------------------------------------------------------===//
+
+#ifndef LLVM_LIBC_MACROS_NETINET_TCP_EXTENSIONS_H
+#define LLVM_LIBC_MACROS_NETINET_TCP_EXTENSIONS_H
+
+#define TCPI_ECN_MODE_ACCECN 0x2
+#define TCPI_ECN_MODE_DISABLED 0x0
+#define TCPI_ECN_MODE_PENDING 0x3
+#define TCPI_ECN_MODE_RFC3168 0x1
+#define TCPI_OPT_ECN 8
+#define TCPI_OPT_ECN_SEEN 16
+#define TCPI_OPT_SACK 2
+#define TCPI_OPT_SYN_DATA 32
+#define TCPI_OPT_TFO_CHILD 128
+#define TCPI_OPT_TIMESTAMPS 1
+#define TCPI_OPT_USEC_TS 64
+#define TCPI_OPT_WSCALE 4
+#define TCPOLEN_MAXSEG 4
+#define TCPOLEN_SACK_PERMITTED 2
+#define TCPOLEN_TIMESTAMP 10
+#define TCPOLEN_TSTAMP_APPA (TCPOLEN_TIMESTAMP + 2)
+#define TCPOLEN_WINDOW 3
+#define TCPOPT_EOL 0
+#define TCPOPT_MAXSEG 2
+#define TCPOPT_NOP 1
+#define TCPOPT_SACK 5
+#define TCPOPT_SACK_PERMITTED 4
+#define TCPOPT_TIMESTAMP 8
+#define TCPOPT_TSTAMP_HDR                                                      \
+  (TCPOPT_NOP << 24 | TCPOPT_NOP << 16 | TCPOPT_TIMESTAMP << 8 |               \
+   TCPOLEN_TIMESTAMP)
+#define TCPOPT_WINDOW 3
+#define TCP_ACCECN_ACE_FAIL_RECV 0x2
+#define TCP_ACCECN_ACE_FAIL_SEND 0x1
+#define TCP_ACCECN_OPT_COUNTER_SEEN 0x2
+#define TCP_ACCECN_OPT_EMPTY_SEEN 0x1
+#define TCP_ACCECN_OPT_FAIL_RECV 0x8
+#define TCP_ACCECN_OPT_FAIL_SEEN 0x3
+#define TCP_ACCECN_OPT_FAIL_SEND 0x4
+#define TCP_ACCECN_OPT_NOT_SEEN 0x0
+#define TCP_AO_KEYF_EXCLUDE_OPT (1 << 1)
+#define TCP_AO_KEYF_IFINDEX (1 << 0)
+#define TCP_AO_MAXKEYLEN 80
+#define TCP_COOKIE_IN_ALWAYS (1 << 0)
+#define TCP_COOKIE_MAX 16
+#define TCP_COOKIE_MIN 8
+#define TCP_COOKIE_OUT_NEVER (1 << 1)
+#define TCP_COOKIE_PAIR_SIZE (2 * TCP_COOKIE_MAX)
+#define TCP_COOKIE_TRANSACTIONS 15
+#define TCP_MAXWIN 65535
+#define TCP_MAX_WINSHIFT 14
+#define TCP_MD5SIG_FLAG_IFINDEX 2
+#define TCP_MD5SIG_FLAG_PREFIX 1
+#define TCP_MD5SIG_MAXKEYLEN 80
+#define TCP_MSS 512
+#define TCP_MSS_DEFAULT 536U
+#define TCP_MSS_DESIRED 1220U
+#define TCP_REPAIR_OFF 0
+#define TCP_REPAIR_OFF_NO_WP -1
+#define TCP_REPAIR_ON 1
+#define TCP_S_DATA_IN (1 << 2)
+#define TCP_S_DATA_OUT (1 << 3)
+#define TH_ACK 0x10
+#define TH_FIN 0x01
+#define TH_PUSH 0x08
+#define TH_RST 0x04
+#define TH_SYN 0x02
+#define TH_URG 0x20
+enum {
+  TCP_ESTABLISHED = 1,
+  TCP_SYN_SENT = 2,
+  TCP_SYN_RECV = 3,
+  TCP_FIN_WAIT1 = 4,
+  TCP_FIN_WAIT2 = 5,
+  TCP_TIME_WAIT = 6,
+  TCP_CLOSE = 7,
+  TCP_CLOSE_WAIT = 8,
+  TCP_LAST_ACK = 9,
+  TCP_LISTEN = 10,
+  TCP_CLOSING = 11,
+};
+enum tcp_ca_state {
+  TCP_CA_Open = 0,
+  TCP_CA_Disorder = 1,
+  TCP_CA_CWR = 2,
+  TCP_CA_Recovery = 3,
+  TCP_CA_Loss = 4,
+};
+enum {
+  TCP_NLA_PAD = 0,
+  TCP_NLA_BUSY = 1,
+  TCP_NLA_RWND_LIMITED = 2,
+  TCP_NLA_SNDBUF_LIMITED = 3,
+  TCP_NLA_DATA_SEGS_OUT = 4,
+  TCP_NLA_TOTAL_RETRANS = 5,
+  TCP_NLA_PACING_RATE = 6,
+  TCP_NLA_DELIVERY_RATE = 7,
+  TCP_NLA_SND_CWND = 8,
+  TCP_NLA_REORDERING = 9,
+  TCP_NLA_MIN_RTT = 10,
+  TCP_NLA_RECUR_RETRANS = 11,
+  TCP_NLA_DELIVERY_RATE_APP_LMT = 12,
+  TCP_NLA_SNDQ_SIZE = 13,
+  TCP_NLA_CA_STATE = 14,
+  TCP_NLA_SND_SSTHRESH = 15,
+  TCP_NLA_DELIVERED = 16,
+  TCP_NLA_DELIVERED_CE = 17,
+  TCP_NLA_BYTES_SENT = 18,
+  TCP_NLA_BYTES_RETRANS = 19,
+  TCP_NLA_DSACK_DUPS = 20,
+  TCP_NLA_REORD_SEEN = 21,
+  TCP_NLA_SRTT = 22,
+  TCP_NLA_TIMEOUT_REHASH = 23,
+  TCP_NLA_BYTES_NOTSENT = 24,
+  TCP_NLA_EDT = 25,
+  TCP_NLA_TTL = 26,
+  TCP_NLA_REHASH = 27,
+};
+enum {
+  TCP_NO_QUEUE = 0,
+  TCP_RECV_QUEUE = 1,
+  TCP_SEND_QUEUE = 2,
+  TCP_QUEUES_NR = 3,
+};
+
+#endif // LLVM_LIBC_MACROS_NETINET_TCP_EXTENSIONS_H

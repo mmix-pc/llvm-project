@@ -636,3 +636,9 @@ add_macro_header(sys_eventfd_macros HDR sys-eventfd-macros.h DEPENDS .fcntl_macr
 add_macro_header(sys_uio_macros HDR sys-uio-macros.h)
 
 add_macro_header(sys_fanotify_macros HDR sys-fanotify-macros.h)
+
+add_header(netinet_in_extensions HDR netinet-in-extensions.h)
+
+add_header(netinet_tcp_extensions HDR netinet-tcp-extensions.h)
+
+add_header(netinet_udp_extensions HDR netinet-udp-extensions.h)

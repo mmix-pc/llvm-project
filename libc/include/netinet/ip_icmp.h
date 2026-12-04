@@ -10,9 +10,13 @@ struct icmphdr {
   uint8_t type, code;
   uint16_t checksum;
   union {
-    struct { uint16_t id, sequence; } echo;
+    struct {
+      uint16_t id, sequence;
+    } echo;
     uint32_t gateway;
-    struct { uint16_t reserved, mtu; } frag;
+    struct {
+      uint16_t reserved, mtu;
+    } frag;
   } un;
 };
 #define ICMP_ECHOREPLY 0
@@ -53,21 +57,34 @@ struct icmphdr {
 #define ICMP_PREC_VIOLATION 14
 #define ICMP_PREC_CUTOFF 15
 #if !defined(__LIBC_EXPLICIT_NAMESPACE) || defined(__LIBC_USE_DEFAULT)
-struct icmp_ra_addr { uint32_t ira_addr, ira_preference; };
+struct icmp_ra_addr {
+  uint32_t ira_addr, ira_preference;
+};
 struct icmp {
   uint8_t icmp_type, icmp_code;
   uint16_t icmp_cksum;
   union {
     unsigned char ih_pptr;
     struct in_addr ih_gwaddr;
-    struct { uint16_t icd_id, icd_seq; } ih_idseq;
+    struct {
+      uint16_t icd_id, icd_seq;
+    } ih_idseq;
     uint32_t ih_void;
-    struct { uint16_t ipm_void, ipm_nextmtu; } ih_pmtu;
-    struct { uint8_t irt_num_addrs, irt_wpa; uint16_t irt_lifetime; } ih_rtradv;
+    struct {
+      uint16_t ipm_void, ipm_nextmtu;
+    } ih_pmtu;
+    struct {
+      uint8_t irt_num_addrs, irt_wpa;
+      uint16_t irt_lifetime;
+    } ih_rtradv;
   } icmp_hun;
   union {
-    struct { uint32_t its_otime, its_rtime, its_ttime; } id_ts;
-    struct { struct ip idi_ip; } id_ip;
+    struct {
+      uint32_t its_otime, its_rtime, its_ttime;
+    } id_ts;
+    struct {
+      struct ip idi_ip;
+    } id_ip;
     struct icmp_ra_addr id_radv;
     uint32_t id_mask;
     uint8_t id_data[1];
@@ -132,4 +149,26 @@ struct icmp {
 #define ICMP_ADVLENMIN (8 + sizeof(struct ip) + 8)
 #define ICMP_ADVLEN(p) (8 + ((p)->icmp_ip.ip_hl << 2) + 8)
 #endif
+
+#define ICMP_AFI_IP 1
+#define ICMP_AFI_IP6 2
+#define ICMP_EXT_CODE_MAL_QUERY 1
+#define ICMP_EXT_CODE_MULT_IFS 4
+#define ICMP_EXT_CODE_NO_IF 2
+#define ICMP_EXT_CODE_NO_TABLE_ENT 3
+#define ICMP_EXT_ECHO 42
+#define ICMP_EXT_ECHOREPLY 43
+#define ICMP_EXT_ECHOREPLY_ACTIVE (1 << 2)
+#define ICMP_EXT_ECHOREPLY_IPV4 (1 << 1)
+#define ICMP_EXT_ECHOREPLY_IPV6 1
+#define ICMP_EXT_ECHO_CTYPE_ADDR 3
+#define ICMP_EXT_ECHO_CTYPE_INDEX 2
+#define ICMP_EXT_ECHO_CTYPE_NAME 1
+#define ICMP_INFOTYPE(type)                                                    \
+  ((type) == ICMP_ECHOREPLY || (type) == ICMP_ECHO ||                          \
+   (type) == ICMP_ROUTERADVERT || (type) == ICMP_ROUTERSOLICIT ||              \
+   (type) == ICMP_TSTAMP || (type) == ICMP_TSTAMPREPLY ||                      \
+   (type) == ICMP_IREQ || (type) == ICMP_IREQREPLY ||                          \
+   (type) == ICMP_MASKREQ || (type) == ICMP_MASKREPLY)
+
 #endif

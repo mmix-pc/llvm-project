@@ -1465,6 +1465,8 @@ add_header_macro(
   ../libc/include/netinet/in.yaml
   netinet/in.h
   DEPENDS
+    .llvm-libc-macros.netinet_in_extensions
+    .llvm-libc-types.struct_ip6_mtuinfo
     .llvm-libc-macros.netinet_in_macros
     .llvm-libc-macros.inet_address_macros
     .llvm-libc-types.in_addr_t
@@ -1494,6 +1496,21 @@ add_header_macro(
   ../libc/include/netinet/tcp.yaml
   netinet/tcp.h
   DEPENDS
+    .llvm-libc-macros.netinet_tcp_extensions
+    .llvm-libc-types.tcp_seq
+    .llvm-libc-types.struct_tcphdr
+    .llvm-libc-types.struct_tcp_zerocopy_receive
+    .llvm-libc-types.struct_tcp_repair_window
+    .llvm-libc-types.struct_tcp_cookie_transactions
+    .llvm-libc-types.struct_tcp_repair_opt
+    .llvm-libc-types.struct_tcp_ao_repair
+    .llvm-libc-types.struct_tcp_ao_getsockopt
+    .llvm-libc-types.struct_tcp_ao_info_opt
+    .llvm-libc-types.struct_tcp_ao_del
+    .llvm-libc-types.struct_tcp_ao_add
+    .llvm-libc-types.struct_tcp_diag_md5sig
+    .llvm-libc-types.struct_tcp_md5sig
+    .llvm-libc-types.struct_tcp_info
     .llvm_libc_common_h
 )
 
@@ -1502,6 +1519,7 @@ add_header_macro(
   ../libc/include/netinet/udp.yaml
   netinet/udp.h
   DEPENDS
+    .llvm-libc-macros.netinet_udp_extensions
     .llvm-libc-types.struct_udphdr
     .llvm_libc_common_h
 )

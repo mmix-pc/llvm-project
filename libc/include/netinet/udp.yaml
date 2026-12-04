@@ -1,7 +1,9 @@
 header: netinet/udp.h
 standards:
   - linux
-macros: []
+macros:
+  - macro_name: SOL_UDP
+    macro_header: netinet-udp-extensions.h
 types:
   - type_name: struct_udphdr
 enums: []

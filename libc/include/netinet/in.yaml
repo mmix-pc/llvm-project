@@ -9,6 +9,8 @@ public_includes:
   # it there.
   - sys/socket.h
 macros:
+  - macro_name: IPV6_2292DSTOPTS
+    macro_header: netinet-in-extensions.h
   - macro_name: SOL_IPV6
     macro_value: 41
   - macro_name: IPV6_CHECKSUM
@@ -123,6 +125,12 @@ macros:
   - macro_name: IP_LOCAL_PORT_RANGE
     macro_value: 51 # uint32_t
 
+  # Host-order masks for the network-order sockaddr_in6.sin6_flowinfo field.
+  - macro_name: IPV6_FLOWINFO_FLOWLABEL
+    macro_value: 0x000fffff
+  - macro_name: IPV6_FLOWINFO_PRIORITY
+    macro_value: 0x0ff00000
+
   # IPv6 level socket options
   - macro_name: IPV6_ADDRFORM
     macro_value: 1 # int
@@ -167,6 +175,7 @@ macros:
   - macro_name: IPV6_DSTOPTS
     macro_value: 59 # int
 types:
+  - type_name: struct_ip6_mtuinfo
   - type_name: struct_in_pktinfo
   - type_name: struct_in6_pktinfo
   - type_name: in_port_t
