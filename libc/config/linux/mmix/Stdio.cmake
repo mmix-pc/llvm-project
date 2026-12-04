@@ -23,6 +23,7 @@ set(MMIX_STDIO_ENTRYPOINTS
   libc.src.stdio.stdout
   libc.src.stdio.stderr
   libc.src.stdio.fopen
+  libc.src.stdio.fopencookie
   libc.src.stdio.ctermid
   libc.src.stdio.ftrylockfile
   libc.src.stdio.fmemopen
