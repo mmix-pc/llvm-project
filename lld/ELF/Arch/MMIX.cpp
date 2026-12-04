@@ -489,10 +489,9 @@ MMIX::MMIX(Ctx &ctx) : TargetInfo(ctx) {
           << "MMIX Linux dynamic images require unpacked RELA relocations";
     if (!ctx.arg.zText)
       ErrAlways(ctx) << "MMIX Linux does not support text relocations";
-    if (ctx.arg.bsymbolic != BsymbolicKind::None || ctx.arg.zGlobal ||
-        ctx.arg.zInitfirst || ctx.arg.zInterpose || ctx.arg.zNodefaultlib ||
-        ctx.arg.zNodlopen || ctx.arg.zOrigin || !ctx.arg.filterList.empty() ||
-        !ctx.arg.auxiliaryList.empty())
+    if (ctx.arg.zGlobal || ctx.arg.zInitfirst || ctx.arg.zInterpose ||
+        ctx.arg.zNodefaultlib || ctx.arg.zNodlopen || ctx.arg.zOrigin ||
+        !ctx.arg.filterList.empty() || !ctx.arg.auxiliaryList.empty())
       ErrAlways(ctx)
           << "MMIX Linux dynamic image requests unsupported dynamic semantics";
     for (SharedFile *file : ctx.sharedFiles)
@@ -560,7 +559,7 @@ void MMIX::validateSharedInput(SharedFile &file) const {
       recordVersion(verneednum, entry.d_un.d_val);
       break;
     case DT_FLAGS:
-      if (entry.d_un.d_val & ~uint64_t(DF_BIND_NOW | DF_STATIC_TLS))
+      if (entry.d_un.d_val & ~uint64_t(DF_BIND_NOW | DF_STATIC_TLS | DF_SYMBOLIC))
         ErrAlways(ctx) << &file << ": unsupported MMIX Linux DT_FLAGS";
       break;
     case DT_FLAGS_1:
@@ -568,6 +567,7 @@ void MMIX::validateSharedInput(SharedFile &file) const {
         ErrAlways(ctx) << &file << ": unsupported MMIX Linux DT_FLAGS_1";
       break;
     case DT_STRTAB:
+    case DT_SYMBOLIC:
     case DT_STRSZ:
     case DT_SYMTAB:
     case DT_SYMENT:

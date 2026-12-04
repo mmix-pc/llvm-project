@@ -5,7 +5,6 @@
 # RUN: not ld.lld -m elf64mmix_linux -shared --pack-dyn-relocs=relr %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=RELA
 # RUN: not ld.lld -m elf64mmix_linux -shared --pack-dyn-relocs=android %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=RELA
 # RUN: not ld.lld -m elf64mmix_linux -shared -z notext %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=TEXT
-# RUN: not ld.lld -m elf64mmix_linux -shared -Bsymbolic %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=SEMANTICS
 # RUN: not ld.lld -m elf64mmix_linux -shared --filter=other.so %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=SEMANTICS
 # RUN: not ld.lld -m elf64mmix_linux -shared -z origin %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=SEMANTICS
 # RUN: not ld.lld -m elf64mmix_linux -shared -e 0 %t/good.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=ENTRY
