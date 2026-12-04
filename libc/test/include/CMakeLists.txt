@@ -978,3 +978,19 @@ foreach(language IN ITEMS c cpp)
     DEPENDS libc.include.arpa_telnet libc.include.netinet_in_systm
   )
 endforeach()
+
+foreach(language IN ITEMS c cpp)
+  set(igmp_header_options)
+  if(language STREQUAL "c")
+    list(APPEND igmp_header_options C_TEST)
+  endif()
+  add_libc_test(
+    igmp_header_${language}_test
+    ${igmp_header_options}
+    FULL_BUILD_ONLY
+    SUITE libc_include_tests
+    SRCS igmp_header_test.${language}
+    HDRS igmp_header_test.h
+    DEPENDS libc.include.netinet_igmp
+  )
+endforeach()

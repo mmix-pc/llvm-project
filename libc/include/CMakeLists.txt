@@ -1683,6 +1683,7 @@ add_header(arpa_ftp PUBLIC HDR arpa/ftp.h DEPENDS .llvm_libc_common_h)
 add_header(arpa_tftp PUBLIC HDR arpa/tftp.h)
 add_header(protocols_talkd PUBLIC HDR protocols/talkd.h
   DEPENDS .stdint .sys_socket .sys_types .llvm-libc-types.struct_osockaddr)
+add_header(netinet_igmp PUBLIC HDR netinet/igmp.h DEPENDS .netinet_in .stdint)
 add_header(netinet_ip PUBLIC HDR netinet/ip.h DEPENDS .netinet_in)
 add_header(netinet_ip_icmp PUBLIC HDR netinet/ip_icmp.h DEPENDS .netinet_ip .stdint)
 add_header(netinet_ip6 PUBLIC HDR netinet/ip6.h DEPENDS .netinet_in .stdint)
