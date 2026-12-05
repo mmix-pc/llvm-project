@@ -471,20 +471,13 @@ ElfError ElfImage::validate(ImageRole role, Address page_size) {
   if (interps != (main ? 1U : 0U))
     return ElfError::Interpreter;
   if (main) {
-    const char *path = interpreter_path();
-    Address length = 0;
-    while (path[length])
-      ++length;
-    if (interp.p_filesz != length + 1 || interp.p_memsz < interp.p_filesz ||
+    if (interp.p_memsz < interp.p_filesz ||
         !coverage(interp.p_vaddr, interp.p_filesz, PF_R, true, interp.p_offset,
                   true))
       return ElfError::Interpreter;
     Bytes name = read_file_bytes(interp.p_vaddr, interp.p_filesz);
-    if (name.size() != length + 1)
+    if (name.size() != interp.p_filesz || !is_supported_interpreter_path(name))
       return ElfError::Interpreter;
-    for (Address i = 0; i <= length; ++i)
-      if (name[i] != static_cast<unsigned char>(path[i]))
-        return ElfError::Interpreter;
   }
   if (dynamics != 1 || dynamic.p_filesz == 0 || dynamic.p_filesz % 16 ||
       dynamic.p_filesz > dynamic.p_memsz ||

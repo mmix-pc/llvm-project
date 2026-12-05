@@ -10,6 +10,7 @@
 #define LLVM_LIBC_LOADER_LINUX_TARGET_H
 
 #include "hdr/elf_proxy.h"
+#include "src/__support/CPP/span.h"
 #include "src/__support/macros/config.h"
 
 namespace LIBC_NAMESPACE_DECL {
@@ -21,7 +22,8 @@ bool is_supported_target(const Elf64_Ehdr &header);
 bool is_supported_page_size(Elf64_Xword page_size);
 bool is_user_range(Elf64_Addr address, Elf64_Xword size);
 bool is_aligned_entry(Elf64_Addr address);
-const char *interpreter_path();
+// A bounded PT_INTERP string, including its terminating NUL.
+bool is_supported_interpreter_path(cpp::span<const unsigned char> path);
 bool is_relative_relocation(Elf64_Xword info);
 bool is_tls_relocation(Elf64_Xword info);
 bool is_tls_module_relocation(Elf64_Xword info);

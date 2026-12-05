@@ -41,6 +41,43 @@ extern "C" int main() {
       CHECK(copy == (native ? value : 0));
     }
   }
+  // PT_INTERP selects a deployment pathname, not a fixed interpreter identity.
+  // Check both file-backed and kernel-mapped admission for executable roles.
+  const struct {
+    const char *path;
+    ElfError expected;
+  } interpreters[] = {{"/opt/runtime/loader.so", ElfError::None},
+                      {"/x", ElfError::None},
+                      {"/lib/./loader.so", ElfError::None},
+                      {"/lib/ld-llvm-mmix.sox1", ElfError::None},
+                      {"relative", ElfError::Interpreter},
+                      {"", ElfError::Interpreter},
+                      {"/", ElfError::Interpreter},
+                      {"/../loader.so", ElfError::Interpreter},
+                      {"/opt/../loader.so", ElfError::Interpreter},
+                      {"/opt/..", ElfError::Interpreter}};
+  const ImageRole main_roles[] = {ImageRole::MainExecutable, ImageRole::MainPIE};
+  for (const auto &test : interpreters) {
+    for (ImageRole role : main_roles) {
+      Fixture f(role);
+      unsigned length = 0;
+      do {
+        f.bytes[0x300 + length] = test.path[length];
+      } while (test.path[length++]);
+      f.put(ph(4, 32), 8, length);
+      f.put(ph(4, 40), 8, length);
+      ElfError expected = test.expected;
+      Address v = role == ImageRole::MainExecutable ? base : 0;
+      Address b = role == ImageRole::MainExecutable ? 0 : bias;
+      ElfImage image;
+      CHECK(ElfImage::open_file(f.view(), role, b, page, image) == expected);
+      MappedRegion regions[] = {{v, Bytes(f.bytes, 0x1000)},
+                                {v + 0x2000, Bytes(f.bytes + 0x2000, 0x100)},
+                                {v + 0x4000, Bytes(f.bytes + 0x4000, 0x1000)}};
+      CHECK(ElfImage::open_mapped(regions, v, v + 64, role, b, page, image) ==
+            expected);
+    }
+  }
   ElfImage image;
   const ImageRole roles[] = {ImageRole::MainExecutable, ImageRole::MainPIE,
                              ImageRole::Interpreter, ImageRole::SharedObject};
@@ -146,7 +183,7 @@ extern "C" int main() {
       {ph(4, 16), 8, 0x5000, ElfError::Interpreter},
       {0x300, 1, '.', ElfError::Interpreter},
       {0x305, 1, 0, ElfError::Interpreter},
-      {0x314, 1, 'x', ElfError::Interpreter},
+      {0x316, 1, 'x', ElfError::Interpreter},
       {ph(5), 4, PT_NULL, ElfError::Dynamic},
       {ph(7), 4, PT_DYNAMIC, ElfError::Dynamic},
       {ph(5, 32), 8, 31, ElfError::Dynamic},

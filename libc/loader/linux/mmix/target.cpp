@@ -30,7 +30,21 @@ bool is_user_range(Elf64_Addr address, Elf64_Xword size) {
 
 bool is_aligned_entry(Elf64_Addr address) { return (address & 3) == 0; }
 
-const char *interpreter_path() { return "/lib/ld-llvm-mmix.so.1"; }
+bool is_supported_interpreter_path(cpp::span<const unsigned char> path) {
+  // Match the Driver's absolute, non-parent-traversing interpreter selection.
+  // The kernel selected the mapped interpreter; its pathname is not an ABI ID.
+  if (path.size() < 3 || path[0] != '/' || path[path.size() - 1] != 0)
+    return false;
+  for (size_t i = 1; i < path.size() - 1; ++i) {
+    if (!path[i])
+      return false;
+    if (path[i - 1] == '/' && path[i] == '.' &&
+        i + 1 < path.size() - 1 && path[i + 1] == '.' &&
+        (path[i + 2] == '/' || path[i + 2] == 0))
+      return false;
+  }
+  return true;
+}
 
 bool is_relative_relocation(Elf64_Xword info) {
   // The upper half is the symbol index, which must be zero for RELATIVE.
