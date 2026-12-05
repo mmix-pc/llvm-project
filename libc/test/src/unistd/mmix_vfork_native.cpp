@@ -29,7 +29,10 @@ namespace LIBC_NAMESPACE_DECL {
 namespace mmix {
 LIBC_THREAD_LOCAL ThreadControl *current_control;
 bool retire_reaper_for_fork(ThreadControl &caller) {
-  assert(mask == UINT64_MAX && caller.cancellation_suppression.load() == 1);
+  // Helper retirement admits the private credential coordinator while keeping
+  // application signals blocked and cancellation suppressed.
+  assert(mask == (UINT64_MAX & ~CREDENTIAL_MASK) &&
+         caller.cancellation_suppression.load() == 1);
   ++retirements;
   libc_errno = ERANGE;
   ThreadRegistryLock lock(thread_registry);
