@@ -119,7 +119,7 @@ bool terminal_thread_fork_context(ThreadControl &) { __builtin_trap(); }
 bool terminal_worker_fork_context(ThreadControl &) { __builtin_trap(); }
 bool ThreadRegistry::freeze_for_fork(ThreadControl &, uint64_t,
                                     bool *, bool, ForkContinuation,
-                                    ForkSnapshot) { __builtin_trap(); }
+                                    ForkSnapshot, bool) { __builtin_trap(); }
 void ThreadRegistry::release_after_fork() { __builtin_trap(); }
 bool ForkOperation::active_on_this_thread() { return mode == 11; }
 CredentialGate::CredentialGate() {
