@@ -18,9 +18,11 @@
 #include "src/__support/threads/linux/mmix/main_thread.cpp"
 #include "src/__support/threads/linux/mmix/cancellation_registration.h"
 
-namespace LIBC_NAMESPACE_DECL::mmix {
+namespace LIBC_NAMESPACE_DECL {
+namespace mmix {
 struct CancellationPoint { unsigned value; };
-}
+} // namespace mmix
+} // namespace LIBC_NAMESPACE_DECL
 using namespace LIBC_NAMESPACE;
 using namespace LIBC_NAMESPACE::mmix;
 static ThreadControl control;

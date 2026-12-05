@@ -33,9 +33,11 @@
 #include "src/pthread/linux/mmix/pthread_cancel.cpp"
 #undef pthread_t
 
-namespace LIBC_NAMESPACE_DECL::mmix {
+namespace LIBC_NAMESPACE_DECL {
+namespace mmix {
 LIBC_CONSTINIT LIBC_THREAD_LOCAL ThreadControl *current_control = nullptr;
-}
+} // namespace mmix
+} // namespace LIBC_NAMESPACE_DECL
 namespace M = LIBC_NAMESPACE::mmix;
 using M::ThreadResultKind;
 using LIBC_NAMESPACE::ThreadReturnValue;
