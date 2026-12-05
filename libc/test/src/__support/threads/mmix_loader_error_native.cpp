@@ -10,12 +10,14 @@
 #include <cstring>
 #include "src/dlfcn/linux/mmix/loading.cpp"
 
-namespace LIBC_NAMESPACE_DECL::mmix {
+namespace LIBC_NAMESPACE_DECL {
+namespace mmix {
 loader::LoaderCancellation loader_cancellation_hooks() {
   return {+[](uint64_t *saved) -> long { *saved = 0; return 0; },
           +[](uint64_t) -> long { return 0; }};
 }
-}
+} // namespace mmix
+} // namespace LIBC_NAMESPACE_DECL
 namespace M = LIBC_NAMESPACE::mmix;
 namespace L = LIBC_NAMESPACE::loader;
 static long failure;
