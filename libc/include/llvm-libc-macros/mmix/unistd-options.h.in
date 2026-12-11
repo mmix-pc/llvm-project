@@ -16,21 +16,29 @@
 #define _POSIX_THREADS @MMIX_POSIX_THREADS@
 #define _POSIX_THREAD_ATTR_STACKADDR @MMIX_POSIX_THREAD_ATTR_STACKADDR@
 #define _POSIX_THREAD_ATTR_STACKSIZE @MMIX_POSIX_THREAD_ATTR_STACKSIZE@
+// Read-write locks do not guarantee real-time waiter priority ordering.
 #define _POSIX_THREAD_PRIORITY_SCHEDULING @MMIX_POSIX_THREAD_PRIORITY_SCHEDULING@
+// Linux may reject acyclic PI chains when its chain walk limit is reached.
 #define _POSIX_THREAD_PRIO_INHERIT @MMIX_POSIX_THREAD_PRIO_INHERIT@
 #define _POSIX_THREAD_PRIO_PROTECT @MMIX_POSIX_THREAD_PRIO_PROTECT@
 #define _POSIX_THREAD_PROCESS_SHARED @MMIX_POSIX_THREAD_PROCESS_SHARED@
+// Linux retains thread CPU accounting across exec instead of resetting it.
 #define _POSIX_THREAD_CPUTIME @MMIX_POSIX_THREAD_CPUTIME@
+// Robust PI also retains Linux's chain walk limit for acyclic chains.
 #define _POSIX_THREAD_ROBUST_PRIO_INHERIT @MMIX_POSIX_THREAD_ROBUST_PRIO_INHERIT@
 #define _POSIX_THREAD_ROBUST_PRIO_PROTECT @MMIX_POSIX_THREAD_ROBUST_PRIO_PROTECT@
 #define _POSIX_BARRIERS @MMIX_POSIX_BARRIERS@
 #define _POSIX_READER_WRITER_LOCKS @MMIX_POSIX_READER_WRITER_LOCKS@
 #define _POSIX_SPIN_LOCKS @MMIX_POSIX_SPIN_LOCKS@
+// aio_fsync(O_SYNC) does not order queued I/O across descriptor aliases.
 #define _POSIX_FSYNC @MMIX_POSIX_FSYNC@
 #define _POSIX_MAPPED_FILES @MMIX_POSIX_MAPPED_FILES@
 #define _POSIX_MEMORY_PROTECTION @MMIX_POSIX_MEMORY_PROTECTION@
+// mlockall(MCL_CURRENT) may succeed with untouched PROT_NONE pages nonresident.
 #define _POSIX_MEMLOCK @MMIX_POSIX_MEMLOCK@
+// Failed range locking or unlocking can leave earlier pages changed.
 #define _POSIX_MEMLOCK_RANGE @MMIX_POSIX_MEMLOCK_RANGE@
+// Linux does not provide the required O_RSYNC synchronized-read guarantees.
 #define _POSIX_SYNCHRONIZED_IO @MMIX_POSIX_SYNCHRONIZED_IO@
 #define _POSIX_SEMAPHORES @MMIX_POSIX_SEMAPHORES@
 #define _POSIX_SHARED_MEMORY_OBJECTS @MMIX_POSIX_SHARED_MEMORY_OBJECTS@
@@ -38,10 +46,14 @@
 #define _POSIX_CLOCK_SELECTION @MMIX_POSIX_CLOCK_SELECTION@
 #define _POSIX_CPUTIME @MMIX_POSIX_CPUTIME@
 #define _POSIX_REALTIME_SIGNALS @MMIX_POSIX_REALTIME_SIGNALS@
+// Linux retains differences in queue ordering, previous-policy returns
+// and isolation between process and thread scheduling attributes.
 #define _POSIX_PRIORITY_SCHEDULING @MMIX_POSIX_PRIORITY_SCHEDULING@
+// File actions run with signals blocked; the application mask is restored later.
 #define _POSIX_SPAWN @MMIX_POSIX_SPAWN@
 // Internal provider metadata; this does not advertise POSIX AIO conformance.
 #define __LLVM_LIBC_MMIX_AIO_PROVIDER @MMIX_AIO_PROVIDER@
+// aio_fsync orders queued operations by descriptor, not across file aliases.
 #define _POSIX_ASYNCHRONOUS_IO @MMIX_POSIX_ASYNCHRONOUS_IO@
 #define _POSIX_SAVED_IDS @MMIX_POSIX_SAVED_IDS@
 #define _POSIX_JOB_CONTROL @MMIX_POSIX_JOB_CONTROL@
