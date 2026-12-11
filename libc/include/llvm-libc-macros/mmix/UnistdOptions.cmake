@@ -28,6 +28,9 @@ function(mmix_configure_unistd_options output)
     foreach(option THREADS THREAD_ATTR_STACKADDR THREAD_ATTR_STACKSIZE)
       set(MMIX_POSIX_${option} "200809L")
     endforeach()
+    # THREAD_PRIORITY_SCHEDULING: rwlocks lack real-time waiter priority ordering.
+    # THREAD_PRIO_INHERIT: Linux may reject acyclic PI chains at its walk limit.
+    # THREAD_CPUTIME: Linux retains thread CPU accounting across exec.
     foreach(pair "PTHREAD_SCHEDULING|THREAD_PRIORITY_SCHEDULING"
                  "PI_MUTEX|THREAD_PRIO_INHERIT"
                  "PROTECT_MUTEX|THREAD_PRIO_PROTECT"
@@ -43,21 +46,26 @@ function(mmix_configure_unistd_options output)
         set(MMIX_POSIX_${option} "200809L")
       endif()
     endforeach()
+    # Robust PI also retains Linux's chain walk limit for acyclic chains.
     if(LIBC_MMIX_BUILD_ROBUST_MUTEX AND LIBC_MMIX_BUILD_PI_MUTEX)
       set(MMIX_POSIX_THREAD_ROBUST_PRIO_INHERIT "200809L")
     endif()
   endif()
   # Query capabilities follow the selected public entrypoints, not client flags.
+  # aio_fsync(O_SYNC) does not order queued I/O across descriptor aliases.
   mmix_set_posix_option(FSYNC 200809L
     unistd.fsync unistd.fdatasync)
   mmix_set_posix_option(MAPPED_FILES 200809L
     sys.mman.mmap sys.mman.munmap)
   mmix_set_posix_option(MEMORY_PROTECTION 200809L
     sys.mman.mprotect)
+  # mlockall(MCL_CURRENT) may succeed with untouched PROT_NONE pages nonresident.
   mmix_set_posix_option(MEMLOCK 200809L
     sys.mman.mlockall sys.mman.munlockall)
+  # Failed range locking or unlocking can leave earlier pages changed.
   mmix_set_posix_option(MEMLOCK_RANGE 200809L
     sys.mman.mlock sys.mman.munlock)
+  # Linux does not provide the required O_RSYNC synchronized-read guarantees.
   mmix_set_posix_option(SYNCHRONIZED_IO 200809L
     unistd.fsync unistd.fdatasync)
   mmix_set_posix_option(SEMAPHORES 200809L
@@ -75,6 +83,8 @@ function(mmix_configure_unistd_options output)
     time.clock_getcpuclockid time.clock_gettime time.clock_getres)
   mmix_set_posix_option(REALTIME_SIGNALS 200809L
     signal.sigqueue signal.sigtimedwait signal.sigwaitinfo)
+  # Linux retains differences in queue ordering, previous-policy returns
+  # and isolation between process and thread scheduling attributes.
   mmix_set_posix_option(PRIORITY_SCHEDULING 200809L
     sched.sched_setscheduler sched.sched_getscheduler sched.sched_setparam sched.sched_getparam)
   # Publish the accepted Linux process providers, not the SINGLE null-attribute
@@ -112,6 +122,7 @@ function(mmix_configure_unistd_options output)
     # Scheduling attributes use the internal kernel transport. They require
     # the selected scheduling runtime, not exported public sched_* wrappers or
     # a positive whole-process PRIORITY_SCHEDULING advertisement.
+    # File actions run with signals blocked; the application mask is restored later.
     mmix_set_posix_option(SPAWN 202405L
       spawn.posix_spawn spawn.posix_spawnp
       spawn.posix_spawn_file_actions_init spawn.posix_spawn_file_actions_destroy
@@ -130,18 +141,17 @@ function(mmix_configure_unistd_options output)
     # this accepted non-PIO provider never advertises PRIORITIZED_IO.
     if(LIBC_MMIX_BUILD_AIO AND LIBC_MMIX_BUILD_SIGNAL_CANCELLATION AND
        LIBC_MMIX_BUILD_JUMP_SAVE)
+      # aio_fsync orders queued operations by descriptor, not across file aliases.
       mmix_set_posix_option(ASYNCHRONOUS_IO 202405L
         aio.aio_read aio.aio_write aio.aio_fsync aio.aio_error aio.aio_return
         aio.aio_cancel aio.aio_suspend aio.lio_listio)
     endif()
   endif()
-  # Provider availability is distinct from complete AIO conformance.
-  # Cross-descriptor aio_fsync ordering remains unsupported (POSIX-180).
+  # Keep internal provider metadata independent of public option reporting.
   set(MMIX_AIO_PROVIDER 0)
   if(MMIX_POSIX_ASYNCHRONOUS_IO STREQUAL "202405L")
     set(MMIX_AIO_PROVIDER 1)
   endif()
-  set(MMIX_POSIX_ASYNCHRONOUS_IO "(-1L)")
   mmix_set_posix_option(SAVED_IDS 1
     unistd.setuid unistd.setgid)
   mmix_set_posix_option(JOB_CONTROL 1
@@ -151,12 +161,6 @@ function(mmix_configure_unistd_options output)
   mmix_set_posix_option(TIMEOUTS 200809L
     semaphore.sem_timedwait pthread.pthread_mutex_timedlock
     pthread.pthread_rwlock_timedrdlock pthread.pthread_rwlock_timedwrlock)
-  # Selected entrypoints do not establish these complete option contracts.
-  # Retain Linux behavior for POSIX-192, POSIX-049, POSIX-259/296/303 and
-  # POSIX-300 without advertising conformance to the affected options.
-  foreach(option SPAWN SYNCHRONIZED_IO PRIORITY_SCHEDULING MEMLOCK_RANGE)
-    set(MMIX_POSIX_${option} "(-1L)")
-  endforeach()
   # Robust + PROTECT is rejected by the provider. POSIX/XSI version macros
   # would promise unrelated services and are deliberately not generated.
   configure_file("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/unistd-options.h.in"

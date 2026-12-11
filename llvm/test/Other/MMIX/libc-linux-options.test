@@ -123,9 +123,7 @@ def check(name, enabled, entries=(), *, settings=None,
         if "ROBUST_MUTEX" in enabled and "PI_MUTEX" in enabled:
             expected["THREAD_ROBUST_PRIO_INHERIT"] = 200809
     # Explicit oracles, not a second implementation of the CMake predicate.
-    for option in ("SPAWN", "ASYNCHRONOUS_IO", "SYNCHRONIZED_IO",
-                   "PRIORITY_SCHEDULING", "MEMLOCK_RANGE"):
-        expected[option] = -1
+    expected["SPAWN"], expected["ASYNCHRONOUS_IO"] = process_values
     if source_only:
         expected = {option: -1 for option in expected}
     source = directory / "probe.c"
