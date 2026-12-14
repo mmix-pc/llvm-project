@@ -8,6 +8,12 @@
 
 #ifndef __LLVM_LIBC_MACROS_MMIX_UNISTD_OPTIONS_H
 #define __LLVM_LIBC_MACROS_MMIX_UNISTD_OPTIONS_H
+// Target interface editions: POSIX.1-2024 and XSI Issue 8. These values do not
+// certify complete conformance. Individual options retain provider limitations;
+// full-system utilities and compatibility requirements are not all satisfied.
+#define _POSIX_VERSION 202405L
+#define _XOPEN_VERSION 800
+
 // The MMIX Linux C ABI uses int32, long64, off_t64 and 64-bit C pointers.
 // These describe the compilation model, not whole POSIX conformance or a
 // particular thread implementation. No alternate data model is selected.

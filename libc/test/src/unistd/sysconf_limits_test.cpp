@@ -88,6 +88,21 @@ TEST(LlvmLibcSysconfLimitsTest, PositiveErrno) {
   query_error = 0;
 }
 
+#if defined(LIBC_TARGET_ARCH_IS_MMIX) && defined(LIBC_FULL_BUILD)
+TEST(LlvmLibcSysconfLimitsTest, TargetInterfaceVersions) {
+  static_assert(_POSIX_VERSION == 202405L);
+  static_assert(_XOPEN_VERSION == 800);
+  const int errors[] = {0, EDOM};
+  for (int saved_errno : errors) {
+    libc_errno = saved_errno;
+    EXPECT_EQ(LIBC_NAMESPACE::sysconf(_SC_VERSION), 202405L);
+    EXPECT_EQ(int(libc_errno), saved_errno);
+    EXPECT_EQ(LIBC_NAMESPACE::sysconf(_SC_XOPEN_VERSION), 800L);
+    EXPECT_EQ(int(libc_errno), saved_errno);
+  }
+}
+#endif
+
 TEST(LlvmLibcSysconfLimitsTest, TerminalNameLimit) {
   const int errors[] = {0, EDOM};
   for (int saved_errno : errors) {
