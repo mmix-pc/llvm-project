@@ -360,6 +360,47 @@ int main() {
   for (bool live : used)
     if (live)
       return 47;
+  // Fill two regions, then use their tails under a fixed mapping limit.
+  // A free or shrink in a previously skipped region must reopen it to the
+  // same request even when the last successful region is now full.
+  void *first = malloc(8192);
+  void *second = malloc(8192);
+  if (!first || !second)
+    return 57;
+  fail_map = true;
+  void *tails[4];
+  for (void *&tail : tails)
+    if (!(tail = malloc(3072)))
+      return 58;
+  if (malloc(3072))
+    return 59;
+  free(tails[0]);
+  tails[0] = malloc(3072);
+  if (!tails[0] || malloc(3072))
+    return 60;
+  // Force the search back into the older region before shrinking a block
+  // in the newer one.
+  free(tails[2]);
+  tails[2] = malloc(3072);
+  if (!tails[2])
+    return 65;
+  if (realloc(tails[1], 64) != tails[1])
+    return 61;
+  void *extra = malloc(3072);
+  if (!extra)
+    return 62;
+  free(extra);
+  for (void *tail : tails)
+    free(tail);
+  // Cache the incoming link of the older region, then unmap its predecessor.
+  if (allocation_test::malloc_usable_size(first) < 8192)
+    return 63;
+  free(second);
+  free(first);
+  fail_map = false;
+  for (bool live : used)
+    if (live)
+      return 64;
   // The fork-side gate is already owned when allocation is interrupted. Its
   // failed try-admission must release that gate so the handler and owner can
   // finish. The real ForkOperation rollback is checked by exit-fork.test.

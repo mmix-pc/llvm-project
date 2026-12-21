@@ -36,17 +36,41 @@ static_assert(alignof(Region) <= BlockRef::MIN_ALIGN);
 LIBC_CONSTINIT RawMutex regions_mutex;
 Region *regions = nullptr;
 
+// For consecutive identical requests, only the last successful region and
+// its untried successors can fit. A newly mapped region has no untried
+// successors. Free and in-place resize can make earlier regions usable again.
+struct Search {
+  size_t size, alignment;
+  Region *first, *end;
+};
+Search search{};
+
+// Nearby frees often belong to the same region. Cache its incoming link so
+// the last free can still unlink it without a second walk.
+Region **recent = &regions;
+
+bool contains(const Region &region, uintptr_t address) {
+  uintptr_t begin = reinterpret_cast<uintptr_t>(region.mapping.heap.data());
+  return address >= begin && address - begin < region.mapping.heap.size();
+}
+
 Region **find_region(void *ptr) {
   uintptr_t address = reinterpret_cast<uintptr_t>(ptr);
+  if (*recent && contains(**recent, address))
+    return recent;
   for (Region **link = &regions; *link; link = &(*link)->next) {
-    uintptr_t begin = reinterpret_cast<uintptr_t>((*link)->mapping.heap.data());
-    if (address >= begin && address - begin < (*link)->mapping.heap.size())
+    if (contains(**link, address)) {
+      recent = link;
       return link;
+    }
   }
   return nullptr;
 }
 
 void release_empty(Region **link) {
+  // Either hint may point into the mapping about to be removed.
+  search = {};
+  recent = &regions;
   Region *region = *link;
   Region *next = region->next;
   HeapMapping mapping = region->mapping;
@@ -63,8 +87,12 @@ void *allocate_unlocked(size_t size, size_t alignment = 1) {
     return nullptr;
   // FreeListHeap requires a size multiple; POSIX callers need not supply one.
   size = (size + alignment - 1) & ~(alignment - 1);
-  for (Region *region = regions; region; region = region->next) {
+  if (search.size != size || search.alignment != alignment)
+    search = {size, alignment, regions, nullptr};
+  for (Region *region = search.first; region != search.end;
+       region = region->next) {
     if (void *ptr = region->heap.aligned_allocate(alignment, size)) {
+      search.first = region;
       ++region->live;
       return ptr;
     }
@@ -76,6 +104,7 @@ void *allocate_unlocked(size_t size, size_t alignment = 1) {
   auto *region = new (mapping->storage.data()) Region(*mapping, regions);
   regions = region;
   if (void *ptr = region->heap.aligned_allocate(alignment, size)) {
+    search = {size, alignment, region, region->next};
     region->live = 1;
     return ptr;
   }
@@ -88,6 +117,7 @@ void deallocate_unlocked(void *ptr) {
     return;
   if (Region **link = find_region(ptr)) {
     Region *region = *link;
+    search = {};
     region->heap.free(ptr);
     --region->live;
     if (!region->live)
@@ -113,8 +143,10 @@ void *resize_unlocked(void *ptr, size_t size) {
   }
   Region *region = *link;
   size_t old_size = region->heap.allocation_size(ptr);
-  if (void *resized = region->heap.realloc(ptr, size))
+  if (void *resized = region->heap.realloc(ptr, size)) {
+    search = {};
     return resized;
+  }
 
   // FreeListHeap resizes within one region. Keep the original allocation live
   // until another region supplies storage and its contents have been copied.
