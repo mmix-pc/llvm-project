@@ -9,6 +9,7 @@
 #include "src/__support/threads/tss.h"
 #include "hdr/errno_macros.h"
 #include "hdr/limits_macros.h"
+#include "cancellation.h"
 #include "loader_cancellation.h"
 #include "src/__support/CPP/array.h"
 #include "src/__support/CPP/limits.h"
@@ -20,6 +21,7 @@
 #include "src/__support/threads/thread.h"
 #include "src/stdlib/free.h"
 #include "src/stdlib/malloc.h"
+#include <pthread.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace {
@@ -36,6 +38,23 @@ public:
   }
   ~CancellationScope() noexcept(false) {
     if (hooks.leave(saved))
+      __builtin_trap();
+  }
+};
+
+// Value access neither acquires an image owner nor invokes application code.
+// Restore cancellation after the key mutex is released, since restoration can
+// deliver a pending asynchronous request.
+class ValueCancellationScope {
+  int saved = PTHREAD_CANCEL_DISABLE;
+
+public:
+  ValueCancellationScope() {
+    if (mmix::set_cancel_state(PTHREAD_CANCEL_DISABLE, &saved))
+      __builtin_trap();
+  }
+  ~ValueCancellationScope() noexcept(false) {
+    if (mmix::set_cancel_state(saved, nullptr))
       __builtin_trap();
   }
 };
@@ -136,7 +155,7 @@ bool tss_key_delete(unsigned int key) {
 bool set_tss_value(unsigned int key, void *value) {
   if (key >= KEY_COUNT)
     return false;
-  CancellationScope scope;
+  ValueCancellationScope scope;
   cpp::lock_guard lock(mutex);
   if (!keys[key].registration)
     return false;
@@ -147,7 +166,7 @@ bool set_tss_value(unsigned int key, void *value) {
 void *get_tss_value(unsigned int key) {
   if (key >= KEY_COUNT)
     return nullptr;
-  CancellationScope scope;
+  ValueCancellationScope scope;
   cpp::lock_guard lock(mutex);
   if (!keys[key].registration || values[key].generation != keys[key].generation)
     return nullptr;

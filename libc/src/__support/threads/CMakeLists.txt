@@ -201,6 +201,7 @@ if(TARGET libc.src.__support.threads.${LIBC_TARGET_OS}.thread)
   if(LIBC_TARGET_ARCHITECTURE STREQUAL "mmix" AND LIBC_MMIX_BUILD_SHARED_LIBC)
     set(thread_tss_source linux/mmix/tss.cpp)
     set(thread_tss_dependencies
+      .linux.mmix.cancellation
       .linux.mmix.loader_cancellation
       libc.src.__support.OSUtil.linux.mmix.dynamic_tls
       libc.src.__support.CPP.new libc.src.stdlib.malloc libc.src.stdlib.free)
