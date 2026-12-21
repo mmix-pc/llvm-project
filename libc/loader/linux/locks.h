@@ -41,6 +41,12 @@ public:
   long prepare_fork(bool *quiescent = nullptr);
   // Resume only after libc proves a reconciled, sole-survivor snapshot.
   void finish_fork(bool child, bool resume = false);
+  // Read-only callback ownership is narrower than resuming the loader. The
+  // inherited published images remain frozen until exec or process exit.
+  bool can_borrow_fork_callbacks() {
+    return fork_recovery.is_child() && !fork_recovery.allows_loader() &&
+           fork_quiescent && sessions.load(cpp::MemoryOrder::ACQUIRE) == 0;
+  }
   enum class Kind { None, Mutation, Registry, Arena };
   class Guard;
   class Session {

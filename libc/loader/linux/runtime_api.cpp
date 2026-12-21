@@ -325,6 +325,43 @@ long RuntimeAPI::retain_image(uintptr_t dso, uintptr_t callback,
   return 0;
 }
 
+long RuntimeAPI::retain_callback(uintptr_t dso, uintptr_t callback,
+                                 LoaderCancellation hooks,
+                                 LoaderCallbackKind kind,
+                                 LoaderCallbackLease *out) {
+  if (!out || out->token || out->borrowed_frozen_child || !callback ||
+      (kind != LoaderCallbackKind::Process &&
+       kind != LoaderCallbackKind::AtFork) ||
+      (kind == LoaderCallbackKind::AtFork && dso))
+    return EINVAL;
+  if (kind == LoaderCallbackKind::AtFork && locks.can_borrow_fork_callbacks()) {
+    const auto *view = scopes.snapshot();
+    if (!view)
+      return EINVAL;
+    const ImageRegistry::Image *owner = nullptr;
+    for (const auto *image : view->registry->images) {
+      Address address;
+      if (callback >= image->elf.load_bias() &&
+          image->elf.runtime_address(callback - image->elf.load_bias(), 1,
+                                     PF_X, address)) {
+        if (owner)
+          return EINVAL;
+        owner = image;
+      }
+    }
+    if (!owner)
+      return ENOENT;
+    if (owner->ownership.admission() != ModuleOwnership::State::Live)
+      return EBUSY;
+    // This is an explicit borrow, never a synthetic releasable pin. No writer
+    // session, allocation or ownership mutation is allowed in this child.
+    out->borrowed_frozen_child = true;
+    return 0;
+  }
+  return retain_image(dso, callback, hooks, &out->token,
+                      kind == LoaderCallbackKind::Process);
+}
+
 long RuntimeAPI::release_image(uint64_t token, LoaderCancellation hooks) {
   if (!token)
     return EINVAL;
@@ -421,9 +458,9 @@ LoaderImageAPI RuntimeAPI::image_services() {
             return static_cast<RuntimeAPI *>(p)->release_image(token, c);
           },
           [](void *p, uintptr_t dso, uintptr_t callback, LoaderCancellation c,
-             uint64_t *out) {
-            return static_cast<RuntimeAPI *>(p)->retain_image(dso, callback, c,
-                                                              out, true);
+             LoaderCallbackKind kind, LoaderCallbackLease *out) {
+            return static_cast<RuntimeAPI *>(p)->retain_callback(
+                dso, callback, c, kind, out);
           }};
 }
 

@@ -61,6 +61,8 @@ class RuntimeAPI {
   long retain_image(uintptr_t, uintptr_t, LoaderCancellation, uint64_t *,
                     bool process = false);
   long release_image(uint64_t, LoaderCancellation);
+  long retain_callback(uintptr_t, uintptr_t, LoaderCancellation,
+                       LoaderCallbackKind, LoaderCallbackLease *);
   long retain_signal(uintptr_t, uintptr_t, LoaderSignalLease *);
   long open(const char *, int, uintptr_t, LoaderCancellation, uint64_t *);
   long lookup(uint64_t, const char *, uintptr_t, LoaderCancellation,

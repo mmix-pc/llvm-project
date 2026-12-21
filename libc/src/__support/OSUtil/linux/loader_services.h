@@ -144,6 +144,13 @@ struct LoaderProcessAPI {
   void (*finish_fork)(void *, bool child, bool resume);
 };
 
+enum class LoaderCallbackKind { Process, AtFork };
+struct LoaderCallbackLease {
+  uint64_t token = 0;
+  // No ticket: the exec-only child cannot reclaim its frozen loader images.
+  bool borrowed_frozen_child = false;
+};
+
 // Same-source ownership service. Tokens are single-owner and never reused.
 // The caller suppresses cancellation through retain and publication/rollback,
 // and through callback completion and release. No lock spans the callback.
@@ -153,9 +160,12 @@ struct LoaderImageAPI {
                  uint64_t *token);
   long (*release)(void *, uint64_t token, LoaderCancellation);
   // DSO-owned process callback; a distinct callback image remains an external
-  // runtime owner until invocation completes. Release uses the same service.
-  long (*retain_process)(void *, uintptr_t dso, uintptr_t callback,
-                         LoaderCancellation, uint64_t *token) = nullptr;
+  // runtime owner until invocation completes. Atfork registrations instead
+  // use runtime pins, or an explicit borrow in a frozen exec-only child.
+  // Only real tokens may be passed to release.
+  long (*retain_callback)(void *, uintptr_t dso, uintptr_t callback,
+                          LoaderCancellation, LoaderCallbackKind,
+                          LoaderCallbackLease *) = nullptr;
 };
 
 // Single-owner stack record; never copy or expose to application code.
@@ -186,7 +196,11 @@ inline bool valid_open_flags(unsigned flags) {
 }
 
 // Private same-source composition contract, not a public ABI version.
-enum class LoaderLifetime : uint64_t { Unspecified, Reclaiming };
+enum class LoaderLifetime : uint64_t {
+  Unspecified = 0,
+  // Reject the older same-size descriptor with an untyped callback slot.
+  Reclaiming = 2
+};
 
 // Trusted private owners hold a live snapshot reference. Unlike checked tokens,
 // these handles must never be forged, reused after drop, or copied without
@@ -248,7 +262,7 @@ inline bool has_reclaiming_services(const LoaderServices &s) {
          s.queries.address && s.queries.info && s.queries.iterate &&
          s.process.context && s.process.prepare_fork && s.process.finish_fork &&
          s.run_initializers && s.images.context && s.images.retain &&
-         s.images.release && s.images.retain_process && s.signals.context &&
+         s.images.release && s.images.retain_callback && s.signals.context &&
          s.signals.retain && s.signals.finish && s.try_resolve_tls &&
          s.unwind_ownership.acquire && s.unwind_ownership.retain &&
          s.unwind_ownership.drop && s.unwind_ownership.lookup &&

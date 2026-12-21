@@ -1675,6 +1675,8 @@ extern "C" int main() {
   incompatible = services;
   incompatible.lifetime = LoaderLifetime::Unspecified;
   CHECK(!has_reclaiming_services(incompatible));
+  incompatible.lifetime = static_cast<LoaderLifetime>(1);
+  CHECK(!has_reclaiming_services(incompatible));
   incompatible.lifetime = static_cast<LoaderLifetime>(~uint64_t(0));
   CHECK(!has_reclaiming_services(incompatible));
   // Every endpoint is required before libc publishes any adopted services.
@@ -1716,7 +1718,7 @@ extern "C" int main() {
   CHECK_MISSING_SERVICE(images.context);
   CHECK_MISSING_SERVICE(images.retain);
   CHECK_MISSING_SERVICE(images.release);
-  CHECK_MISSING_SERVICE(images.retain_process);
+  CHECK_MISSING_SERVICE(images.retain_callback);
   CHECK_MISSING_SERVICE(signals.context);
   CHECK_MISSING_SERVICE(signals.retain);
   CHECK_MISSING_SERVICE(signals.finish);

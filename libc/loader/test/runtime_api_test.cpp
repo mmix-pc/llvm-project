@@ -375,8 +375,23 @@ int main(int argc, char **argv) {
     uint64_t pin = 0;
     check(api.retain(api.context, bias + 0x4000, callback, hooks, &pin) == EBUSY);
     check(!pin && !main_image->ownership.owners());
-    check(api.retain_process(api.context, bias + 0x4000, callback, hooks, &pin) == EBUSY);
-    check(!pin && !main_image->ownership.owners());
+    LoaderCallbackLease callback_lease;
+    check(api.retain_callback(api.context, bias + 0x4000, callback, hooks,
+                              LoaderCallbackKind::Process,
+                              &callback_lease) == EBUSY);
+    check(!callback_lease.token && !callback_lease.borrowed_frozen_child &&
+          !main_image->ownership.owners());
+    auto process = service.process_services();
+    uint64_t frozen_saved = 0;
+    check(!enter(&frozen_saved));
+    bool quiescent = false;
+    check(!process.prepare_fork(process.context, &quiescent) && quiescent);
+    process.finish_fork(process.context, true, false);
+    check(api.retain_callback(api.context, 0, callback, hooks,
+                              LoaderCallbackKind::AtFork,
+                              &callback_lease) == EBUSY);
+    check(!callback_lease.token && !callback_lease.borrowed_frozen_child);
+    check(!leave(frozen_saved));
     _exit(0);
   }
   int admission_status;
@@ -512,20 +527,36 @@ int main(int argc, char **argv) {
   }
   // A module-owned exit record does not root its own finalization. Its
   // callback in a different image remains a runtime root until consumed.
-  check(image_api.retain_process(image_api.context, 0, callback_address, hooks,
-                                 &image_pin) == EINVAL && !image_pin);
-  check(!image_api.retain_process(image_api.context, callback_address,
-                                  callback_address, hooks, &image_pin));
+  LoaderCallbackLease callback_lease;
+  check(image_api.retain_callback(image_api.context, 0, callback_address, hooks,
+                                  LoaderCallbackKind::Process,
+                                  &callback_lease) == EINVAL &&
+        !callback_lease.token && !callback_lease.borrowed_frozen_child);
+  check(!image_api.retain_callback(image_api.context, callback_address,
+                                   callback_address, hooks,
+                                   LoaderCallbackKind::Process, &callback_lease));
+  check(callback_lease.token && !callback_lease.borrowed_frozen_child);
   check(image->ownership.owners(ModuleOwnership::Kind::ProcessCallback) == 1 &&
         !image->ownership.owners(ModuleOwnership::Kind::Runtime));
-  check(!image_api.release(image_api.context, image_pin, hooks));
-  image_pin = 0;
-  check(!image_api.retain_process(image_api.context, bias + 0x4000,
-                                  callback_address, hooks, &image_pin));
+  check(!image_api.release(image_api.context, callback_lease.token, hooks));
+  callback_lease = {};
+  check(!image_api.retain_callback(image_api.context, bias + 0x4000,
+                                   callback_address, hooks,
+                                   LoaderCallbackKind::Process, &callback_lease));
   check(main_image->ownership.owners(ModuleOwnership::Kind::ProcessCallback) == 1 &&
         image->ownership.owners(ModuleOwnership::Kind::Runtime) == 1);
-  check(!image_api.release(image_api.context, image_pin, hooks));
-  image_pin = 0;
+  check(!image_api.release(image_api.context, callback_lease.token, hooks));
+  callback_lease = {};
+  check(image_api.retain_callback(image_api.context, callback_address,
+                                  callback_address, hooks,
+                                  LoaderCallbackKind::AtFork,
+                                  &callback_lease) == EINVAL);
+  check(!image_api.retain_callback(image_api.context, 0, callback_address, hooks,
+                                   LoaderCallbackKind::AtFork, &callback_lease));
+  check(callback_lease.token && !callback_lease.borrowed_frozen_child &&
+        image->ownership.owners(ModuleOwnership::Kind::Runtime) == 1);
+  check(!image_api.release(image_api.context, callback_lease.token, hooks));
+  callback_lease = {};
   {
     RuntimeAPI failing(page, registry, scopes, initializers, stack, environment,
                        {nullptr, resolve});
@@ -584,6 +615,46 @@ int main(int argc, char **argv) {
       check(production.close(production.context,
                              reinterpret_cast<uintptr_t>(local), hooks) == ENOTSUP);
       check(image_api.release(image_api.context, image_pin, hooks) == ENOTSUP);
+      // Only typed atfork leases can borrow the child's frozen live code.
+      const auto before_owners = image->ownership.owners();
+      const auto before_main = main_image->ownership.owners();
+      const auto before_disabled = disabled;
+      LoaderCallbackLease borrowed;
+      fail_query_allocation = true;
+      check(!image_api.retain_callback(image_api.context, 0, callback_address,
+                                       hooks, LoaderCallbackKind::AtFork,
+                                       &borrowed));
+      check(!borrowed.token && borrowed.borrowed_frozen_child &&
+            fail_query_allocation && disabled == before_disabled);
+      fail_query_allocation = false;
+      check(image_api.release(image_api.context, borrowed.token, hooks) == EINVAL);
+      check(image_api.retain_callback(image_api.context, 0, callback_address,
+                                      hooks, LoaderCallbackKind::AtFork,
+                                      &borrowed) == EINVAL);
+      borrowed = {};
+      check(!image_api.retain_callback(image_api.context, 0, caller_pc, hooks,
+                                       LoaderCallbackKind::AtFork, &borrowed));
+      check(!borrowed.token && borrowed.borrowed_frozen_child);
+      borrowed = {};
+      check(image_api.retain_callback(image_api.context, 0, bias + 0x4000,
+                                      hooks, LoaderCallbackKind::AtFork,
+                                      &borrowed) == ENOENT);
+      check(image_api.retain_callback(image_api.context, 0, 1, hooks,
+                                      LoaderCallbackKind::AtFork,
+                                      &borrowed) == ENOENT);
+      check(image_api.retain_callback(image_api.context, caller_pc, caller_pc,
+                                      hooks, LoaderCallbackKind::AtFork,
+                                      &borrowed) == EINVAL);
+      check(image_api.retain_callback(image_api.context, 0, caller_pc, hooks,
+                                      static_cast<LoaderCallbackKind>(99),
+                                      &borrowed) == EINVAL);
+      check(image_api.retain_callback(image_api.context, caller_pc, caller_pc,
+                                      hooks, LoaderCallbackKind::Process,
+                                      &borrowed) == ENOTSUP);
+      check(!borrowed.token && !borrowed.borrowed_frozen_child &&
+            image->ownership.owners() == before_owners &&
+            main_image->ownership.owners() == before_main &&
+            disabled == before_disabled);
       check(service.finalize(hooks) == -ENOTSUP);
       check(client::prepare_loader_fork() == ENOTSUP);
       check(scopes.snapshot() == inherited &&

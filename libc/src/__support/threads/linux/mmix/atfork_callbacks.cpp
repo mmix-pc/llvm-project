@@ -17,7 +17,7 @@ namespace {
 struct Triple {
   ForkCallback *prepare = nullptr, *parent = nullptr, *child = nullptr;
 #ifdef LIBC_MMIX_SHARED_STARTUP
-  uint64_t pins[3] = {};
+  loader::LoaderCallbackLease leases[3] = {};
 #endif
 };
 struct Registry {
@@ -26,6 +26,26 @@ struct Registry {
   size_t count = 0;
 };
 static LIBC_CONSTINIT Registry registry;
+#ifdef LIBC_MMIX_SHARED_STARTUP
+// The phase belongs to the calling thread: a recoverable child handler can
+// create other threads, which must not inherit its registration permission.
+static LIBC_CONSTINIT LIBC_THREAD_LOCAL bool child_callbacks_active = false;
+class ChildCallbackPhase {
+  bool child, previous = false;
+
+public:
+  explicit ChildCallbackPhase(bool child) : child(child) {
+    if (child) {
+      previous = child_callbacks_active;
+      child_callbacks_active = true;
+    }
+  }
+  ~ChildCallbackPhase() {
+    if (child)
+      child_callbacks_active = previous;
+  }
+};
+#endif
 } // namespace
 bool register_fork_callbacks(ForkCallback *prepare, ForkCallback *parent,
                              ForkCallback *child) {
@@ -34,11 +54,11 @@ bool register_fork_callbacks(ForkCallback *prepare, ForkCallback *parent,
   CallbackOwnershipScope scope;
   ForkCallback *callbacks[] = {prepare, parent, child};
   for (unsigned i = 0; i != 3; ++i) {
-    if (callbacks[i] && retain_shared_tls_destructor(
-                            nullptr, reinterpret_cast<uintptr_t>(callbacks[i]),
-                            &pending.pins[i])) {
+    if (callbacks[i] && retain_shared_fork_callback(
+                            reinterpret_cast<uintptr_t>(callbacks[i]),
+                            child_callbacks_active, &pending.leases[i])) {
       while (i)
-        if (auto pin = pending.pins[--i])
+        if (auto pin = pending.leases[--i].token)
           if (release_shared_tls_destructor(pin))
             __builtin_trap();
       return false;
@@ -51,11 +71,12 @@ bool register_fork_callbacks(ForkCallback *prepare, ForkCallback *parent,
     registry.callbacks[registry.count++] = pending;
   registry.mutex.unlock();
 #ifdef LIBC_MMIX_SHARED_STARTUP
-  // No unregister API: accepted registrations intentionally retain their code
-  // for the process lifetime, including every acquired fork-phase snapshot.
+  // No unregister API: accepted registrations retain their code for the
+  // process lifetime. An exec-only child's explicit borrowed lease instead
+  // relies on its frozen image set, which cannot be unloaded before exec/_exit.
   if (!accepted)
-    for (auto pin : pending.pins)
-      if (pin && release_shared_tls_destructor(pin))
+    for (auto lease : pending.leases)
+      if (lease.token && release_shared_tls_destructor(lease.token))
         __builtin_trap();
 #endif
   return accepted;
@@ -84,6 +105,9 @@ void finish_fork_callbacks(size_t count, bool child, bool locked) {
     __builtin_trap();
   if (locked)
     registry.mutex.unlock();
+#ifdef LIBC_MMIX_SHARED_STARTUP
+  ChildCallbackPhase phase(child);
+#endif
   // Prepared entries are immutable. A failed nonblocking admission may run
   // its parent callbacks without acquiring or releasing a peer's registration
   // lock; later entries never belong to this fork's snapshot.

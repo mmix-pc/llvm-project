@@ -1,0 +1,99 @@
+# REQUIRES: mmix-native-linux-host
+# RUN: split-file %s %t
+# RUN: %python %t/run.py %S/../../../../libc %t %mmix_host_cxx
+
+# Production registry with injected image ownership; actual image validation
+# and fork recovery are exercised by the loader runtime API tests.
+#--- run.py
+import pathlib
+import shlex
+import subprocess
+import sys
+source, out = map(pathlib.Path, sys.argv[1:3])
+for opt in ('0', '2'):
+    exe = out / ('native-O' + opt)
+    subprocess.run([*shlex.split(sys.argv[3]), '-std=c++17', '-UNDEBUG',
+                    '-O' + opt, '-pthread', '-DLIBC_NAMESPACE=atfork_ownership_test',
+                    '-I', str(source), str(out / 'test.cpp'), '-o', str(exe)],
+                   check=True)
+    subprocess.run([str(exe)], check=True, timeout=5)
+
+#--- test.cpp
+#include <cassert>
+#include <thread>
+#include "src/__support/OSUtil/linux/mmix/dynamic_tls.h"
+#define LIBC_MMIX_SHARED_STARTUP
+#define LLVM_LIBC_SRC___SUPPORT_THREADS_LINUX_MMIX_CALLBACK_OWNERSHIP_H
+static bool frozen_child;
+static unsigned retains, releases, borrowed, fail_at;
+static uint64_t next_token = 1;
+namespace atfork_ownership_test::mmix {
+class CallbackOwnershipScope {};
+long retain_shared_fork_callback(uintptr_t, bool child_handler,
+                                 loader::LoaderCallbackLease *lease) {
+  assert(!lease->token && !lease->borrowed_frozen_child);
+  if (++retains == fail_at) return 12;
+  if (frozen_child) {
+    if (!child_handler) return 95;
+    lease->borrowed_frozen_child = true;
+    ++borrowed;
+  } else {
+    lease->token = next_token++;
+  }
+  return 0;
+}
+long release_shared_tls_destructor(uint64_t token) {
+  assert(token && token < next_token);
+  ++releases;
+  return 0;
+}
+} // namespace atfork_ownership_test::mmix
+#include "src/__support/threads/linux/mmix/atfork_callbacks.cpp"
+namespace M = atfork_ownership_test::mmix;
+static unsigned late_calls, child_calls;
+static bool throw_child;
+static void late() { ++late_calls; }
+static void child() {
+  assert(M::child_callbacks_active);
+  bool peer_phase = true;
+  std::thread peer([&] { peer_phase = M::child_callbacks_active; });
+  peer.join();
+  assert(!peer_phase);
+  if (throw_child) throw 7;
+  ++child_calls;
+  auto count = M::registry.count;
+  auto old_releases = releases;
+  fail_at = retains + 2;
+  assert(!M::register_fork_callbacks(late, late, late));
+  assert(M::registry.count == count && releases == old_releases);
+  fail_at = 0;
+  assert(M::register_fork_callbacks(late, late, late));
+  while (M::registry.count < 32)
+    assert(M::register_fork_callbacks(nullptr, nullptr, late));
+  assert(!M::register_fork_callbacks(late, late, late));
+  assert(M::registry.count == 32 && releases == old_releases);
+}
+int main() {
+  fail_at = 3;
+  assert(!M::register_fork_callbacks(late, late, late));
+  assert(M::registry.count == 0 && releases == 2);
+  fail_at = 0;
+  assert(M::register_fork_callbacks(nullptr, nullptr, child));
+  size_t count = M::prepare_fork_callbacks();
+  assert(count == 1 && M::try_lock_fork_callbacks());
+  frozen_child = true;
+  throw_child = true;
+  try {
+    M::finish_fork_callbacks(count, true, true);
+    assert(false);
+  } catch (int value) { assert(value == 7); }
+  assert(!M::child_callbacks_active && M::registry.count == 1);
+  throw_child = false;
+  assert(M::try_lock_fork_callbacks());
+  M::finish_fork_callbacks(count, true, true);
+  assert(child_calls == 1 && late_calls == 0 && borrowed > 0);
+  assert(!M::child_callbacks_active);
+  unsigned old_borrowed = borrowed;
+  assert(!M::register_fork_callbacks(nullptr, nullptr, late));
+  assert(borrowed == old_borrowed && releases == 2);
+}

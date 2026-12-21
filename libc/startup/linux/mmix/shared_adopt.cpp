@@ -47,11 +47,31 @@ long retain_shared_tls_destructor(void *dso, uintptr_t callback,
 
 long retain_shared_process_callback(void *dso, uintptr_t callback,
                                     uint64_t *token) {
-  if (!services.images.retain_process)
+  if (!services.images.retain_callback || !token || *token)
     return EINVAL;
-  return services.images.retain_process(
+  loader::LoaderCallbackLease lease{};
+  long error = services.images.retain_callback(
       services.images.context, reinterpret_cast<uintptr_t>(dso), callback,
-      loader_cancellation_hooks(), token);
+      loader_cancellation_hooks(), loader::LoaderCallbackKind::Process, &lease);
+  if (!error) {
+    if (!lease.token || lease.borrowed_frozen_child)
+      __builtin_trap();
+    *token = lease.token;
+  }
+  return error;
+}
+
+long retain_shared_fork_callback(uintptr_t callback, bool child_handler,
+                                 loader::LoaderCallbackLease *lease) {
+  if (!lease || lease->token || lease->borrowed_frozen_child)
+    return EINVAL;
+  if (!child_handler)
+    return retain_shared_tls_destructor(nullptr, callback, &lease->token);
+  if (!services.images.retain_callback)
+    return EINVAL;
+  return services.images.retain_callback(
+      services.images.context, 0, callback, loader_cancellation_hooks(),
+      loader::LoaderCallbackKind::AtFork, lease);
 }
 
 long retain_shared_signal(uintptr_t handler, uintptr_t restorer,
