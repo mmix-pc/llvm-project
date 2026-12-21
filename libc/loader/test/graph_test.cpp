@@ -386,8 +386,82 @@ static int startup_tests() {
   CHECK(trace[0] == borrowed_main + page + 12);
   CHECK(!startup.run(record_startup) && trace_count == 4);
   CHECK(startup.prepare(arguments, self).error == -EBUSY);
+  // Failed release must retain the runtime owner for a later retry.
+  fail_unmaps = true;
+  CHECK(startup.reset() == -EIO && live());
+  fail_unmaps = false;
+  CHECK(!startup.reset() && !live() && !fd_live && closes == opens);
+  // Released arena bytes are poisoned by the syscall fixture. A repeated
+  // reset must not follow the old resident or service pointers into them.
   CHECK(!startup.reset() && !live() && !fd_live && closes == opens);
   trace_count = 0;
+
+  // Supply actual bootstrap metadata so prepare_registry owns a resident
+  // RuntimeState in the startup arena, rather than exercising only null state.
+  {
+    alignas(page) static Library resident_main(ImageRole::MainPIE);
+    alignas(page) static Library libc_image, unwind_image;
+    auto provide = [](Library &image, const char *soname, const char *symbol,
+                      bool object) {
+      strcpy(reinterpret_cast<char *>(image.bytes + 0x740), soname);
+      strcpy(reinterpret_cast<char *>(image.bytes + 0x760), symbol);
+      image.string_size = 0x100;
+      image.set(DT_SONAME, 0x40);
+      image.put(0x818, 4, 0x60);
+      image.bytes[0x81c] = (STB_GLOBAL << 4) | (object ? STT_OBJECT : STT_FUNC);
+      image.bytes[0x81d] = STV_PROTECTED;
+      image.put(0x820, 8, object ? 0x4800 : 0x2000);
+      image.put(0x828, 8, object ? sizeof(LibcBootstrap) : 4);
+      unsigned hash = 5381;
+      for (const unsigned char *c =
+               reinterpret_cast<const unsigned char *>(symbol); *c; ++c)
+        hash = hash * 33 + *c;
+      image.put(0xa10, 8, (Address(1) << (hash % 64)) |
+                              (Address(1) << ((hash >> 5) % 64)));
+      image.put(0xa1c, 4, hash | 1);
+      if (object) {
+        image.put(0x4800, 8, sizeof(LibcBootstrap));
+        for (unsigned n = 0; n < 3; ++n) {
+          image.put(0xb00 + n * 24, 8, 0x4808 + n * 8);
+          image.put(0xb08 + n * 24, 8, 41);
+          image.put(0xb10 + n * 24, 8, 0x2000 + n * 4);
+        }
+        image.add(DT_RELA, 0xb00);
+        image.add(DT_RELASZ, 72);
+        image.add(DT_RELAENT, 24);
+        image.add(DT_RELACOUNT, 3);
+      }
+      image.finish();
+    };
+    provide(libc_image, "libc.so.1", "__llvm_libc_loader_bootstrap", true);
+    provide(unwind_image, "libunwind.so.1",
+            "__libunwind_mmix_adopt_startup_images", false);
+    resident_main.add(DT_DEBUG, 0);
+    resident_main.need("/lib/libc.so.1");
+    resident_main.need("/lib/libunwind.so.1");
+    borrowed_main = reinterpret_cast<Address>(resident_main.bytes);
+    arguments.values[unsigned(AuxField::Phdr)] = borrowed_main + 64;
+    arguments.values[unsigned(AuxField::Entry)] = borrowed_main + page;
+    files[0] = {"/proc/self/exe", &resident_main, {1, 1, 0}};
+    files[1] = {"/lib/libc.so.1", &libc_image, {2, 1, 0}};
+    files[2] = {"/lib/libunwind.so.1", &unwind_image, {3, 1, 0}};
+    file_count = 3;
+    start();
+    Startup owned(page);
+    CHECK(!owned.prepare(arguments, self).error);
+    fail_unmaps = true;
+    CHECK(owned.reset() == -EIO && live());
+    fail_unmaps = false;
+    CHECK(!owned.reset() && !live());
+    fputs("resident-reset retry completed\n", stderr);
+    CHECK(!owned.reset() && !live() && !fd_live && closes == opens);
+    fputs("resident-reset repeated completed\n", stderr);
+    borrowed_main = reinterpret_cast<Address>(executable.bytes);
+    arguments.values[unsigned(AuxField::Phdr)] = borrowed_main + 64;
+    arguments.values[unsigned(AuxField::Entry)] = borrowed_main + page;
+    files[0] = {"/proc/self/exe", &executable, {1, 1, 0}};
+    file_count = 1;
+  }
 
   for (unsigned failure = 1; failure <= boundaries; ++failure) {
     start();

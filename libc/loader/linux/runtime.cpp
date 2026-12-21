@@ -198,7 +198,16 @@ long StartupRuntime::reset() {
     bootstrap.abandon_main(thread_state);
     thread_state = nullptr;
   }
-  return resident ? resident->reset() : 0;
+  error = resident ? resident->reset() : 0;
+  if (error)
+    return error;
+  // The owning startup arena may be released immediately after this call.
+  // Keep borrowed state on failure for retry, but never revisit it on success.
+  resident = nullptr;
+  services = {};
+  bootstrap = {};
+  images = nullptr;
+  return 0;
 }
 } // namespace loader
 } // namespace LIBC_NAMESPACE_DECL
