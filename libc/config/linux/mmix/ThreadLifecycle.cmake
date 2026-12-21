@@ -193,9 +193,13 @@ function(mmix_configure_thread_lifecycle)
     libc.src.string.memcpy
     libc.src.string.memmove
     libc.src.string.memset
-    libc.src.string.memcmp)
-  foreach(provider main_thread tls lifecycle resources thread_entry thread_start
-                   thread_create thread_finish thread_reclaim thread_join
+    libc.src.string.memcmp
+    libc.src.signal.linux.mmix.signal_trampoline
+    libc.src.setjmp.mmix.jump_fail)
+  # Thread creation and teardown participate in credential rendezvous even
+  # when the public credential-changing interfaces are not selected.
+  foreach(provider main_thread tls lifecycle credentials resources thread_entry
+                   thread_start thread_create thread_finish thread_reclaim thread_join
                    thread_detach thread_signal thread_reaper_service)
     list(APPEND mmix_lifecycle_objects
       libc.src.__support.threads.linux.mmix.${provider})
