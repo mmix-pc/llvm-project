@@ -170,6 +170,20 @@ static void *worker(void *opaque) {
 extern "C" void *timer_image_allocate(size_t size) { return std::malloc(size); }
 extern "C" void timer_image_free(void *pointer) { std::free(pointer); }
 
+static RuntimeAPI *exit_service;
+static Address exit_trace[4];
+static unsigned exit_count, exit_initializers;
+static void exit_finalizer(Address pc) {
+  check(exit_count < 4);
+  exit_trace[exit_count++] = pc;
+  // A finalizer can reenter process finalization without replaying itself.
+  check(!exit_service->finalize({enter, leave}));
+}
+static void exit_initializer(Address, int, char **, char **) {
+  ++exit_initializers;
+  check(!exit_service->finalize({enter, leave}));
+}
+
 int main(int argc, char **argv) {
   check(argc == 4);
   static_assert(RTLD_LAZY == OpenLazy && RTLD_NOW == OpenNow &&
@@ -788,6 +802,44 @@ int main(int argc, char **argv) {
   check(retiring_queries.readers_drained(image));
   check(!retiring_queries.collect_snapshots());
   check(image->ownership.is_permanent() && image->ownership.retire() == -EBUSY);
+  // Process exit during an initializer cannot wait for its outer mutation
+  // guard to unwind: exit never returns. Only completed dependencies finalize.
+  {
+    ImageRegistry::Image dependency{}, pending{};
+    ImageRegistry::Image *records[] = {&dependency, &pending};
+    for (auto *record : records) {
+      record->elf = main;
+      record->dynamic = main_dynamic;
+      record->startup = true;
+      record->discovered = true;
+    }
+    const ImageRegistry::Image *first[] = {&dependency};
+    const ImageRegistry::Image *both[] = {&pending, &dependency};
+    pending.dependencies = first;
+    ImageRegistry::Snapshot seed{1, first}, all{2, both};
+    RuntimeInitializers partial;
+    RuntimeInitializers::Batch completed(page), unfinished(page);
+    check(!partial.prepare(seed, completed));
+    check(!partial.attach(completed, seed));
+    check(!partial.adopt_startup(completed, first));
+    check(!partial.prepare(all, unfinished, true));
+    check(!partial.attach(unfinished, all));
+    RuntimeAPI exiting(page, registry, scopes, partial, stack, environment,
+                       {&registry, resolve}, exit_initializer, nullptr, nullptr,
+                       exit_finalizer);
+    exit_service = &exiting;
+    // The injected exit callback returns only in this host model. The
+    // initializer scheduler reports its stopped plan instead of resuming it.
+    const long exit_result = exiting.run_startup(unfinished, hooks);
+    if (exit_result != -ECANCELED)
+      std::fprintf(stderr, "stopped startup result=%ld initializers=%u fini=%u\n",
+                   exit_result, exit_initializers, exit_count);
+    check(exit_result == -ECANCELED);
+    check(exit_initializers == 1 && exit_count == 2);
+    check(exit_trace[0] == bias + 0x2010 && exit_trace[1] == bias + 0x2004);
+    check(!exiting.finalize(hooks) && exit_count == 2 && !disabled);
+    exit_service = nullptr;
+  }
   std::puts("image query, reentrant enumeration, nonallocating TLS and "
             "debugger record checks passed");
   std::puts("logical close, stale handles, balanced reopen and resident TLS/unwind checks passed");

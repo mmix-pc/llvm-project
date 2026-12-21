@@ -22,12 +22,18 @@ long RuntimeAPI::run_startup(RuntimeInitializers::Batch &batch,
 
 long RuntimeAPI::finalize(LoaderCancellation hooks) {
   LoaderLocks::Session session(locks, hooks);
+  const bool detached = session.unlocked_callback_owner();
   {
     LoaderLocks::Guard guard(session, LoaderLocks::Kind::Mutation);
     if (guard.error())
       return guard.error();
     if (long error = retirement.request_exit(session))
       return error;
+    // exit() does not return to a constructor holding an outer mutation
+    // guard. Finalize completed objects now; an ordinary retirement drain
+    // must still wait until all mutation guards have been released.
+    if (!detached)
+      return initializers.finalize(session, finish);
   }
   return session.unlocked_callback_owner() ? retirement.drain(session, finish)
                                           : 0;
