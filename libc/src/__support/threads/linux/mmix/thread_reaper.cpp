@@ -82,6 +82,7 @@ bool retire_reaper_for_fork(ThreadControl &caller) {
     // Bootstrap owns the helper's exclusive lifecycle pin, independently of
     // the application handle registry and the ThreadControl member layout.
     bootstrap.stopping.store(true, cpp::MemoryOrder::RELEASE);
+    wake_reaper();
     ThreadResources retained;
     if (reclaim_thread(*bootstrap.control, ThreadOwner::Detached, retained))
       __builtin_trap();

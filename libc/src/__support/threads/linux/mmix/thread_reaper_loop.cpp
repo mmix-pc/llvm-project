@@ -82,18 +82,25 @@ bool reap_detached_pass() {
 
 extern "C" void __llvm_libc_mmix_reaper_loop() {
   for (;;) {
+    arm_reaper_wait();
     // Finish any in-flight unmapping before acknowledging fork preparation.
     if (reaper_stop_requested())
       return;
+    bool idle;
     uint32_t sequence;
     {
       ThreadRegistryLock lock(thread_registry);
       sequence = lock.sequence();
+      idle = !lock.queued_reclaims();
+    }
+    if (idle) {
+      wait_for_reaper_work();
+      continue;
     }
     if (reap_detached_pass())
       continue;
     // Capture before scanning so publication during/after a pass is not lost.
-    // Rotation emits no notification; empty/pinned-only queues sleep here.
+    // Rotation emits no notification; pinned or exiting threads need a retry.
     auto waited = thread_registry.wait(
         sequence, *Futex::Timeout::from_timespec(retry_deadline(), false));
     if (!waited && waited.error() != ETIMEDOUT)

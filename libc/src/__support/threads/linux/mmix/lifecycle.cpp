@@ -15,6 +15,25 @@ namespace mmix {
 
 LIBC_CONSTINIT ThreadRegistry thread_registry;
 
+// Unlike the bounded registry sequence wait, an idle helper can sleep
+// indefinitely. Latch work or stop until the next scan, even across wrap
+// of the unrelated registry sequence.
+static LIBC_CONSTINIT LifecycleWord reaper_event;
+
+void arm_reaper_wait() {
+  reaper_event.value.exchange(0, cpp::MemoryOrder::ACQUIRE);
+}
+
+void wake_reaper() {
+  if (!reaper_event.value.exchange(1, cpp::MemoryOrder::RELEASE))
+    reaper_event.value.notify_one();
+}
+
+void wait_for_reaper_work() {
+  if (!reaper_event.value.wait(0))
+    __builtin_trap();
+}
+
 bool ThreadRegistry::quiescent_fork_caller(ThreadControl &caller,
                                            ForkContinuation kind) {
   if (!mutex.value.try_lock())
@@ -451,11 +470,14 @@ ThreadRegistryLock::ThreadRegistryLock(ThreadRegistry &r) : registry(r) {
 }
 
 ThreadRegistryLock::~ThreadRegistryLock() {
+  const bool wake = changed && registry.reap_count && &registry == &thread_registry;
   if (changed)
     registry.event.value.fetch_add(1, cpp::MemoryOrder::RELEASE);
   registry.mutex.value.unlock();
   // A last-pin release can make a control freeable immediately after unlock.
   // Only process-lifetime memory may be touched here.
+  if (wake)
+    wake_reaper();
   if (changed)
     registry.event.value.notify_all();
 }

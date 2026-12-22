@@ -404,6 +404,11 @@ public:
 
 extern ThreadRegistry thread_registry;
 
+// Single consumer. Arm before checking both the queue and stop predicate.
+void arm_reaper_wait();
+void wake_reaper();
+void wait_for_reaper_work();
+
 // Callers block asynchronous signals and cancellation before locking. No
 // callbacks, target operations, waits or unmapping may occur in this scope.
 // Control arguments require a creator, lifecycle or acquired API pin.
