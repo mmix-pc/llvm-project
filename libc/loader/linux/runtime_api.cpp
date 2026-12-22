@@ -92,11 +92,26 @@ long RuntimeAPI::open(const char *name, int flags, uintptr_t pc,
     if (error)
       return -error;
   } else {
-    void *storage;
-    long error = resident.allocate(sizeof(Request), alignof(Request), storage);
-    if (error)
-      return -error;
-    pending = new (storage) Request(page);
+    // Reuse only after the graph, initializer records and any partial
+    // retirement work have all dropped their references to this request.
+    for (auto **link = &loads; *link; link = &(*link)->next) {
+      auto *slot = *link;
+      if (!slot->load.collected() || !slot->initialization.collected() ||
+          retirement.references(slot->load))
+        continue;
+      *link = slot->next;
+      slot->~Request();
+      pending = new (slot) Request(page);
+      break;
+    }
+    if (!pending) {
+      void *storage;
+      long error =
+          resident.allocate(sizeof(Request), alignof(Request), storage);
+      if (error)
+        return -error;
+      pending = new (storage) Request(page);
+    }
   }
   auto *request = pending;
   long error;
@@ -120,8 +135,8 @@ long RuntimeAPI::open(const char *name, int flags, uintptr_t pc,
       error = queries.prepare(*request->load.view()->registry);
     if (!error)
       error = request->load.commit(token);
-    if (!error &&
-        initializers.attach(request->initialization, *images.snapshot()))
+    if (!error && initializers.attach(request->initialization,
+                                      *scopes.snapshot()->registry))
       fatal_startup(); // No fallible work or callback may split commit/attach.
   }
   if (error) {
@@ -130,10 +145,13 @@ long RuntimeAPI::open(const char *name, int flags, uintptr_t pc,
     return cleanup ? -cleanup : query_cleanup ? -query_cleanup : -error;
   }
   queries.publish();
-  // Published request storage remains resident. Release the working slot
-  // before callbacks so a nested open owns an independent transaction.
-  pending = nullptr;
-  if (name) {
+  if (!name) {
+    // Global namespace publication transferred its arena to the snapshot.
+    request->~Request();
+    pending = new (request) Request(page);
+  } else {
+    // A nested open during initialization needs an independent transaction.
+    pending = nullptr;
     request->next = loads;
     loads = request;
     if (flags & OpenNoDelete)
@@ -307,9 +325,12 @@ long RuntimeAPI::retain_image(uintptr_t dso, uintptr_t callback,
   for (unsigned i = 0; i != 2; ++i) {
     if (i && owners[i] == owners[0])
       continue;
+    // Ticket slots die with the image, independent of the reusable pin.
+    auto *arena = initializers.ownership_storage(owners[i]);
     long error = owners[i]->ownership.acquire(
-        resident, process && !i ? ModuleOwnership::Kind::ProcessCallback
-                                : ModuleOwnership::Kind::Runtime,
+        arena ? *arena : resident,
+        process && !i ? ModuleOwnership::Kind::ProcessCallback
+                      : ModuleOwnership::Kind::Runtime,
         pin->owners[i]);
     if (error) {
       if (i && pin->images[0]) {

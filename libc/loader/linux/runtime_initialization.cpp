@@ -571,18 +571,22 @@ long RuntimeInitializers::collect_reclaimed(LoaderLocks::Session &session) {
     --record->storage_owner->owned_records;
     *link = record->next;
   }
-  long error = 0;
-  for (auto *batch = batches; batch; batch = batch->next) {
-    if (batch->startup || !batch->finished || batch->running || batch->owned_records)
+  for (auto **link = &batches; *link;) {
+    auto *batch = *link;
+    if (batch->startup || !batch->finished || batch->running ||
+        batch->owned_records) {
+      link = &batch->next;
       continue;
+    }
     batch->released = true;
     batch->registry = nullptr;
     batch->nodes = nullptr;
-    long result = batch->arena.reset();
-    if (!error)
-      error = result;
+    if (long result = batch->arena.reset())
+      return result;
+    *link = batch->next;
+    batch->owner = nullptr;
   }
-  return error;
+  return 0;
 }
 
 } // namespace loader

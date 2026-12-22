@@ -116,7 +116,7 @@ struct Allocation {
   Address address, size;
   bool reservation, live;
 };
-static Allocation allocations[128];
+static Allocation allocations[1024];
 static size_t used;
 static unsigned allocations_count;
 static long failed_syscall;
@@ -242,7 +242,8 @@ long raw_syscall(long number, long a, long b, long c, long d, long e, long f) {
       assert(range && range->reservation);
       address = a;
     } else {
-      assert(used + b <= sizeof(pool) && allocations_count < 128);
+      assert(used + b <= sizeof(pool) &&
+             allocations_count < sizeof(allocations) / sizeof(allocations[0]));
       address = reinterpret_cast<Address>(pool + used);
       used += b;
       allocations[allocations_count++] = {address, Address(b), c == PROT_NONE,
@@ -909,6 +910,32 @@ static int runtime_load_tests() {
     // safe point; autonomous release dispatch has its own integration boundary.
     CHECK(!api.open(api.context, nullptr, OpenNow, bias + page, hooks, &second));
     CHECK(!api.close(api.context, second, hooks) && finishes == 12);
+    // Exercise storage reuse without perturbing the NODELETE checks below.
+    pid_t cycles = fork();
+    CHECK(cycles >= 0);
+    if (!cycles) {
+      unsigned warm = 0;
+      for (unsigned i = 0; i < 16; ++i) {
+        uint64_t handle, alias;
+        CHECK(!api.open(api.context, "/lib/A.so", OpenNow, bias + page, hooks,
+                        &handle));
+        CHECK(!api.open(api.context, "/lib/B.so", OpenNow | OpenNoLoad,
+                        bias + page, hooks, &alias));
+        CHECK(handle > second && alias > handle);
+        second = alias;
+        CHECK(!api.close(api.context, handle, hooks));
+        CHECK(!api.close(api.context, alias, hooks));
+        CHECK(registry.snapshot()->images.size() == 1);
+        CHECK(starts == finishes && starts == 12 + 6 * (i + 1));
+        if (i == 3)
+          warm = live();
+        if (i > 3)
+          CHECK(live() <= warm);
+      }
+      _exit(0);
+    }
+    int status;
+    CHECK(waitpid(cycles, &status, 0) == cycles && status == 0);
     CHECK(!api.open(api.context, "/lib/A.so", OpenNow | OpenNoDelete,
                     bias + page, hooks, &first));
     auto *pinned = registry.snapshot()->images[1];

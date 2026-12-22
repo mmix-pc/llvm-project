@@ -61,6 +61,7 @@ public:
     // Attached storage belongs to the coordinator until all owned records are
     // reclaimed; abort only releases unpublished preparation.
     long abort();
+    bool collected() const { return released && !owner; }
   };
   using Invoker = void (*)(Address, int, char **, char **);
   using Finalizer = void (*)(Address);
@@ -141,6 +142,10 @@ public:
 
   // Prepare before publishing mappings. Attachment is allocation-free, after
   // matching scope publication and before any constructor can reenter.
+  Arena *ownership_storage(const ImageRegistry::Image *image) const {
+    auto *record = find(image);
+    return record ? record->ownership_arena : nullptr;
+  }
   long prepare(const ImageRegistry::Snapshot &, Batch &, bool startup = false);
   long attach(Batch &, const ImageRegistry::Snapshot &published);
   // Once-only handoff from a fully completed startup scheduler, in its actual
