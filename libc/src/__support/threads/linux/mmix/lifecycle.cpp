@@ -158,15 +158,21 @@ bool ThreadRegistry::freeze_for_fork(ThreadControl &caller,
                                      uint64_t suppression, bool *single_thread,
                                      bool helper_drained,
                                      ForkContinuation kind,
-                                     ForkSnapshot snapshot, bool from_vfork) {
+                                     ForkSnapshot snapshot, bool from_vfork,
+                                     bool *busy) {
+  if (busy)
+    *busy = false;
   if (single_thread)
     *single_thread = false;
   const bool exec_only = snapshot == ForkSnapshot::TerminalExecOnly;
   const bool quick = kind == ForkContinuation::QuickCallback;
   // The caller already owns the credential gate and other snapshot locks.
   // An interrupted owner can need that gate in an async-safe setter handler.
-  if (!mutex.value.try_lock())
+  if (!mutex.value.try_lock()) {
+    if (busy)
+      *busy = true;
     return false;
+  }
   const bool during = kind == ForkContinuation::InitialThreadDuring ||
                       kind == ForkContinuation::WorkerThreadDuring;
   const bool after = kind == ForkContinuation::LastThreadAfter ||

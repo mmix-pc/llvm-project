@@ -16,6 +16,12 @@ for opt in ('0', '2'):
                     '-I', str(source), str(out / 'test.cpp'), '-o', str(exe)],
                    check=True)
     subprocess.run([str(exe)], check=True, timeout=5)
+    retry = out / ('retry-O' + opt)
+    subprocess.run([*shlex.split(sys.argv[3]), '-std=c++17', '-UNDEBUG',
+                    '-O' + opt, '-DLIBC_NAMESPACE=atfork_retry_test',
+                    '-I', str(source), str(out / 'retry.cpp'), '-o', str(retry)],
+                   check=True)
+    subprocess.run([str(retry)], check=True, timeout=5)
 
 #--- test.cpp
 #include <cassert>
@@ -54,4 +60,85 @@ int main() {
   M::finish_fork_callbacks(count, true, true);
   assert(children == 2 && M::try_lock_fork_callbacks());
   M::registry.mutex.unlock();
+}
+
+#--- retry.cpp
+// Production dispatcher and callback registry with injected snapshot outcomes.
+#include <cassert>
+#include <cerrno>
+#include <sys/syscall.h>
+#define LLVM_LIBC_SRC___SUPPORT_OSUTIL_LINUX_X86_64_SYSCALL_H
+#define __mmix__ 1
+#include "src/__support/OSUtil/linux/mmix/syscall.h"
+#undef __mmix__
+#include "src/__support/threads/linux/mmix/atfork_callbacks.cpp"
+#include "src/errno/libc_errno.cpp"
+
+namespace M = LIBC_NAMESPACE::mmix;
+static unsigned busy, attempts, yields, clones, prepared, parent, child;
+static bool held, invalid;
+static long result;
+
+#define LLVM_LIBC_SRC___SUPPORT_THREADS_LINUX_MMIX_FORK_RUNTIME_H
+namespace LIBC_NAMESPACE_DECL {
+namespace mmix {
+struct ForkOperation {
+  ForkOperation(bool, bool) {}
+  int error() { return 0; }
+  bool borrowed_vfork_state() { return false; }
+  int prepare_runtime() {
+    assert(!held && prepared == 1);
+    held = true;
+    return 0;
+  }
+  int freeze_registry(bool *retry) {
+    *retry = ++attempts <= busy;
+    return *retry || invalid ? EAGAIN : 0;
+  }
+  long create_child() {
+    assert(held && !clones++);
+    return result;
+  }
+  void restore_runtime(bool) {
+    assert(held);
+    held = false;
+  }
+};
+} // namespace mmix
+} // namespace LIBC_NAMESPACE_DECL
+#include "src/unistd/linux/mmix/coordinated_fork.cpp"
+
+extern "C" long __llvm_libc_mmix_syscall(unsigned long n, long, long, long,
+                                         long, long, long) {
+  assert(n == SYS_sched_yield && !held && !parent && !child);
+  assert(M::try_lock_fork_callbacks());
+  M::unlock_fork_callbacks();
+  ++yields;
+  return 0;
+}
+
+int main() {
+  assert(M::register_fork_callbacks([] { ++prepared; }, [] { ++parent; },
+                                    [] { ++child; }));
+  auto check = [](unsigned collisions, bool reject, long value) {
+    busy = collisions;
+    invalid = reject;
+    result = value;
+    attempts = yields = clones = prepared = parent = child = 0;
+    libc_errno = EDOM;
+    const bool admitted = !reject && busy <= 3;
+    const long expected = admitted ? value : -EAGAIN;
+    assert(LIBC_NAMESPACE::fork() == (expected < 0 ? -1 : expected));
+    assert(libc_errno == (expected < 0 ? -expected : EDOM));
+    assert(!held && prepared == 1 && parent == (expected != 0) &&
+           child == (expected == 0) && clones == admitted);
+    assert(yields == (busy > 3 ? 3 : busy) && attempts == yields + 1);
+    assert(M::try_lock_fork_callbacks());
+    M::unlock_fork_callbacks();
+  };
+  check(1, false, 42);
+  check(3, false, 0);
+  check(8, false, 42);
+  check(0, true, 42);
+  check(1, false, -EAGAIN);
 }

@@ -396,7 +396,9 @@ int ForkOperation::prepare_runtime() {
   return 0;
 }
 
-int ForkOperation::freeze_registry() {
+int ForkOperation::freeze_registry(bool *retry) {
+  if (retry)
+    *retry = false;
   bool single_thread = false;
   const bool active = continuation == ForkContinuation::ActiveStackCleanup;
   if (active) {
@@ -405,7 +407,10 @@ int ForkOperation::freeze_registry() {
   } else
     registry = thread_registry.freeze_for_fork(
         *caller, suppression_baseline + 1, &single_thread, helper_drained,
-        continuation, snapshot, from_vfork);
+        continuation, snapshot, from_vfork,
+        !minimal && !from_vfork && continuation == ForkContinuation::Ordinary
+            ? retry
+            : nullptr);
   // Recheck the exact owner/root selected before locks. These hooks inspect
   // only owner-local identity and phase, never query locked loader metadata.
 #ifdef LIBC_MMIX_UNWIND_ROOTS
@@ -572,8 +577,10 @@ void ForkOperation::restore_runtime(bool child) {
       if (file != standard[0] && file != standard[1] && file != standard[2])
         file->unlock();
     for (unsigned i = 3; i; --i)
-      if (standard_locked[i - 1])
+      if (standard_locked[i - 1]) {
         standard[i - 1]->unlock();
+        standard_locked[i - 1] = false;
+      }
     File::unlock_list();
     streams = false;
   }

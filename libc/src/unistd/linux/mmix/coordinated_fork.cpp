@@ -11,6 +11,8 @@
 #include "src/__support/threads/linux/mmix/atfork_callbacks.h"
 #include "src/__support/threads/linux/mmix/fork_runtime.h"
 #include "src/unistd/fork.h"
+#include "src/__support/OSUtil/syscall.h"
+#include <sys/syscall.h>
 namespace LIBC_NAMESPACE_DECL {
 extern "C" int __llvm_libc_mmix_context_fork_admit() __attribute__((weak));
 LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
@@ -30,15 +32,31 @@ LLVM_LIBC_FUNCTION(pid_t, fork, (void)) {
   // borrowed path requires an empty callback registry throughout the snapshot.
   const bool borrowed = operation.borrowed_vfork_state();
   size_t count = borrowed ? 0 : mmix::prepare_fork_callbacks();
-  int error = operation.prepare_runtime();
+  // Only retry a busy registry before clone. Keep the original callback
+  // prefix, signal mask and cancellation suppression across all attempts.
+  constexpr unsigned max_retries = 3;
+  int error;
   bool callbacks_locked = false;
-  if (!error) {
+  for (unsigned attempt = 0;; ++attempt) {
+    error = operation.prepare_runtime();
+    if (error)
+      break;
     error = borrowed ? mmix::lock_empty_fork_callbacks()
                      : mmix::try_lock_fork_callbacks() ? 0 : EAGAIN;
-    callbacks_locked = !error;
+    if (error)
+      break;
+    callbacks_locked = true;
+    bool retry;
+    error = operation.freeze_registry(&retry);
+    if (!retry || attempt == max_retries)
+      break;
+    // An interrupted registry owner may need the credential gate. Drop
+    // every snapshot lock before yielding, without running parent hooks.
+    mmix::unlock_fork_callbacks();
+    callbacks_locked = false;
+    operation.restore_runtime(false);
+    syscall_impl<long>(SYS_sched_yield);
   }
-  if (!error)
-    error = operation.freeze_registry();
   if (!error && __llvm_libc_mmix_context_fork_admit)
     error = __llvm_libc_mmix_context_fork_admit();
   long result = error ? -error : operation.create_child();

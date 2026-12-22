@@ -372,7 +372,7 @@ public:
       bool *single_thread = nullptr, bool helper_drained = false,
       ForkContinuation continuation = ForkContinuation::Ordinary,
       ForkSnapshot snapshot = ForkSnapshot::Recoverable,
-      bool from_vfork = false);
+      bool from_vfork = false, bool *busy = nullptr);
   void release_after_fork();
   // Inspect, then release before event CREATE/wait. Never a fork snapshot.
   bool active_cleanup_spawn_caller(ThreadControl &caller);

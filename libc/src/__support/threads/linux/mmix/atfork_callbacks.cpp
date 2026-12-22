@@ -92,6 +92,7 @@ size_t prepare_fork_callbacks() {
   return count;
 }
 bool try_lock_fork_callbacks() { return registry.mutex.try_lock(); }
+void unlock_fork_callbacks() { registry.mutex.unlock(); }
 int lock_empty_fork_callbacks() {
   if (!try_lock_fork_callbacks())
     return EAGAIN;

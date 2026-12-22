@@ -55,7 +55,7 @@ public:
   int error() const { return error_code; }
   bool borrowed_vfork_state() const { return from_vfork; }
   int prepare_runtime();
-  int freeze_registry();
+  int freeze_registry(bool *retry = nullptr);
   long create_child(bool wait_for_exec = false);
   void restore_runtime(bool child);
 };

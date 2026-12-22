@@ -58,6 +58,27 @@ int main() {
     table(0);
   };
   for (bool minimal : {false, true}) {
+    // A busy registry is retryable only for ordinary fork. Reuse the same
+    // operation after rollback, as the public wrapper does before cloning.
+    {
+      M::ForkOperation operation(minimal);
+      assert(!operation.error() && !operation.prepare_runtime());
+      bool retry = minimal;
+      {
+        M::ThreadRegistryLock held(M::thread_registry);
+        assert(operation.freeze_registry(&retry) == EAGAIN);
+        assert(retry == !minimal && !clone_attempts);
+      }
+      operation.restore_runtime(false);
+      table(0);
+      assert(!allocator_snapshot && !notification_snapshot && !aio_snapshot);
+      if (retry) {
+        assert(!operation.prepare_runtime());
+        assert(!operation.freeze_registry(&retry) && !retry);
+      }
+    }
+    released();
+    table(0);
     for (size_t busy : {size_t(0), count / 2, count - 1}) {
       auto original = [&](size_t i) -> uintptr_t {
         return i == busy ? 7 : i > busy && (i & 1) ? i + 2 : 0;
