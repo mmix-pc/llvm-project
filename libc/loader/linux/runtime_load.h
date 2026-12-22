@@ -52,6 +52,7 @@ public:
     return committed ? graph.release_mapping(bias) : -EINVAL;
   }
   long collect_storage();
+  bool collected() const { return committed && !ready; }
   bool owns_mapping(Address bias) const {
     return committed && graph.owns_mapping(bias);
   }

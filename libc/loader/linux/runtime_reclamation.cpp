@@ -33,12 +33,11 @@ long RuntimeRetirement::reclaim(ImageRegistry &registry,
   }
   for (auto *entry = removed; entry; entry = entry->next) {
     if (entry->state == Removal::WaitingReaders ||
+        entry->state == Removal::Released ||
         entry->state == Removal::Reclaimed ||
         entry->state == Removal::Collecting)
       continue;
-    if (entry->state != Removal::Ready &&
-        entry->state != Removal::Quarantined &&
-        entry->state != Removal::Released)
+    if (entry->state != Removal::Ready && entry->state != Removal::Quarantined)
       return -EINVAL;
     if (entry->resources.empty()) {
       if (entry->images.size() > __SIZE_MAX__ / sizeof(Removal::Resource))
@@ -87,6 +86,11 @@ long RuntimeRetirement::reclaim(ImageRegistry &registry,
       if (resource.image->ownership.mark_reclaimed())
         __builtin_trap();
     }
+    // Only graph owners are needed for storage retries. Registry collection
+    // can invalidate all descriptor pointers once the removal is released.
+    entry->images = {};
+    for (auto &resource : entry->resources)
+      resource.image = nullptr;
     entry->state = Removal::Released;
     entry->release_error = 0;
   }

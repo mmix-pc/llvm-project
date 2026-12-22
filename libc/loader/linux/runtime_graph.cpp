@@ -51,7 +51,9 @@ long RuntimeGraph::borrow(const ImageRegistry::Image &image, Node *&out) {
     return error;
   if (!image.metadata())
     return -ENOEXEC;
+  // A borrowed node owns graph storage, but no mapping to release.
   node->resident = &image;
+  node->released = true;
   node->file = image.identity;
   node->pathname = image.path;
   append(*node);

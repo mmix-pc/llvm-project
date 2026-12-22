@@ -892,7 +892,7 @@ static int runtime_load_tests() {
                    bias + page, hooks, &first) == ENOENT);
     CHECK(!api.open(api.context, "/lib/A.so", OpenNow, bias + page, hooks, &first));
     auto *fresh = registry.snapshot()->images[1];
-    CHECK(fresh != old && fresh->tls.module_id > old_id && starts == 12);
+    CHECK(fresh->tls.module_id > old_id && starts == 12);
     // B depends on A, so a B handle retains both members of the cycle.
     CHECK(!api.open(api.context, "/lib/B.so", OpenNow | OpenNoLoad,
                     bias + page, hooks, &second));
@@ -1062,7 +1062,7 @@ static int runtime_load_tests() {
         mapped_files == maps && published->images[1]->tls.template_address == template_address);
   CHECK(published->images[1]->bindings == original_bindings);
   // Private retirement uses the real committed graph/mapping owners. Keep
-  // publication descriptors stable while releasing their backing metadata.
+  // publication descriptors stable until every mapping has been released.
   RuntimeInitializers initialization;
   RuntimeInitializers::Batch boot(page), late(page);
   LoaderLocks locks;
@@ -1077,6 +1077,12 @@ static int runtime_load_tests() {
   RuntimeRetirement retirement(page, events, scopes, queries, initialization);
   const ImageRegistry::Image *removed[] = {published->images[1], published->images[2]};
   Address biases[] = {removed[0]->elf.load_bias(), removed[1]->elf.load_bias()};
+  Address descriptors[] = {reinterpret_cast<Address>(removed[0]),
+                           reinterpret_cast<Address>(removed[1])};
+  for (Address address : descriptors)
+    CHECK(owner(address, sizeof(ImageRegistry::Image)));
+  const auto previous_id = removed[1]->tls.module_id;
+  const auto previous_generation = removed[1]->tls.generation;
   {
     LoaderLocks::Guard guard(session, LoaderLocks::Kind::Mutation);
     CHECK(!initialization.prepare(*before->registry, boot, true));
@@ -1158,10 +1164,22 @@ static int runtime_load_tests() {
     CHECK(!retirement.reclaim(registry, owners, session));
     CHECK(retirement.removals()->state == RuntimeRetirement::Removal::Reclaimed);
     CHECK(!owner(biases[0], 1) && !owner(biases[1], 1));
-    CHECK(removed[0]->path.empty() && removed[1]->dependencies.empty());
-    CHECK(!removed[0]->elf.header() && !removed[1]->elf.header());
+    for (Address address : descriptors)
+      CHECK(!owner(address, sizeof(ImageRegistry::Image)));
+    CHECK(load.collected() && reopen.collected() && late.collected());
+    CHECK(!retirement.references(load) && !retirement.references(reopen));
     CHECK(registry.snapshot()->images[0] == caller && caller->elf.header());
     CHECK(!retirement.reclaim(registry, owners, session));
+    RuntimeLoad reload(page);
+    CHECK(!reload
+               .prepare(registry, scopes, *caller, text("A.so"), environment,
+                        false)
+               .error);
+    uint64_t fresh;
+    CHECK(!reload.commit(fresh) && fresh != token && fresh != first_handle);
+    CHECK(registry.snapshot()->images.size() == 3);
+    CHECK(registry.snapshot()->images[1]->tls.module_id > previous_id);
+    CHECK(registry.snapshot()->images[1]->tls.generation > previous_generation);
   }
   printf("late transaction: %u syscall failure positions, TLS and metadata rejection, rollback and coherent commit passed\n", baseline);
   return 0;

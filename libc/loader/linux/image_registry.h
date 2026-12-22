@@ -112,7 +112,7 @@ public:
     Storage *storage = nullptr;
     State state = State::Empty;
     const ImageRegistry *owner = nullptr;
-    const Snapshot *base = nullptr;
+    uint64_t revision = 0;
     Snapshot *candidate = nullptr;
 
   public:
@@ -147,10 +147,17 @@ private:
   RegistrySequence ids, generations;
   const Snapshot *current = nullptr;
   RetirementEvents *events;
+  Arena discarded;
+  Snapshot compact{0, {}};
+  const Image **compact_entries = nullptr;
+  size_t capacity = 0;
+  // A compact view can retain its address across distinct publications.
+  uint64_t revision = 0;
 
 public:
   explicit ImageRegistry(size_t page_size, RetirementEvents *events = nullptr)
-      : page(page_size), resident(page_size), events(events) {}
+      : page(page_size), resident(page_size), events(events),
+        discarded(page_size) {}
   ImageRegistry(const ImageRegistry &) = delete;
   ImageRegistry &operator=(const ImageRegistry &) = delete;
   // Caller serializes ALL access. Concurrent publication is not provided by
@@ -174,11 +181,9 @@ public:
   // publication batch. Requires a subset of the current image set.
   long adopt_removal(const Snapshot &);
   // Only called after reader drain and mark_reclaimed for affected images.
-  // Stable image/identity controls remain, but paths, edges and ELF metadata
-  // storage are released when the last image in their batch is reclaimed.
+  // A late batch owns its descriptors until the last image is reclaimed.
+  // Only numeric identities survive retirement and they are never reissued.
   long collect_reclaimed();
-  // Stable identity controls remain process-owned; payload collection requires
-  // coordinated finalization and drained reader domains.
 };
 
 } // namespace loader

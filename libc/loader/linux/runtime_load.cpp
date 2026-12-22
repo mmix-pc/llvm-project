@@ -158,7 +158,8 @@ long RuntimeLoad::prepare_records(const ImageRegistry::Image &caller,
     }
     new (writes + i) cpp::span<const WritableRegion>(regions, n);
   }
-  const auto *candidate = base;
+  // A no-add publication must not borrow the registry's mutable writer view.
+  const auto *candidate = namespace_owner->snapshot()->registry;
   if (count) {
     error = registry->prepare(images, {views, count}, {discovery, count});
     if (error)
@@ -265,9 +266,11 @@ long RuntimeLoad::collect_storage() {
   long error = graph.collect_storage();
   if (error)
     return error;
+  if (long cleanup = scratch.reset())
+    return cleanup;
   ready = false;
   base = nullptr;
-  return scratch.reset();
+  return 0;
 }
 
 } // namespace loader

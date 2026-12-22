@@ -76,6 +76,13 @@ public:
                LoaderLocks::Session &);
   // Writer-serialized borrow. Ready means readers drained, NOT unmapped.
   const Removal *removals() const { return removed; }
+  bool references(const RuntimeLoad &load) const {
+    for (auto *entry = removed; entry; entry = entry->next)
+      for (const auto &resource : entry->resources)
+        if (resource.owner == &load)
+          return true;
+    return false;
+  }
   bool draining() const { return active; } // Writer-serialized borrow.
 };
 

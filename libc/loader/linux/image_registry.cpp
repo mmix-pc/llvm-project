@@ -178,7 +178,9 @@ long ImageRegistry::record_binding(Transaction &transaction,
       !provider)
     return -EINVAL;
   bool new_requester = false, known_provider = false;
-  const size_t first = transaction.base ? transaction.base->images.size() : 0;
+  if (transaction.revision != revision)
+    return -EAGAIN;
+  const size_t first = current ? current->images.size() : 0;
   const auto &images = transaction.candidate->images;
   for (size_t i = 0; i < images.size(); ++i) {
     new_requester |= i >= first && images[i] == requester;
@@ -238,7 +240,7 @@ long ImageRegistry::Transaction::abort() {
   if (!error) {
     state = State::Empty;
     owner = nullptr;
-    base = nullptr;
+    revision = 0;
     storage = nullptr;
   }
   return error;
@@ -305,7 +307,9 @@ long ImageRegistry::prepare(Transaction &transaction,
 
   // Failed preparation remains explicitly abortable, including failed unmaps.
   transaction.owner = this;
-  transaction.base = current;
+  if (revision == UINT64_MAX)
+    return -EOVERFLOW;
+  transaction.revision = revision;
   transaction.state = State::Aborting;
   void *storage;
   long error =
@@ -329,13 +333,15 @@ long ImageRegistry::prepare(Transaction &transaction,
       tls[i].tp_offset = 0;
     }
   }
-  error = transaction.descriptors.allocate(sizeof(Storage), alignof(Storage),
-                                           storage);
+  // Late descriptors share the lifetime of their entire publication batch.
+  // The startup descriptors remain resident for the life of the process.
+  Arena &controls = current ? transaction.arena : transaction.descriptors;
+  error = controls.allocate(sizeof(Storage), alignof(Storage), storage);
   if (error)
     return error;
   transaction.storage = new (storage) Storage(page);
-  error = transaction.descriptors.allocate(images.size() * sizeof(Image),
-                                           alignof(Image), storage);
+  error =
+      controls.allocate(images.size() * sizeof(Image), alignof(Image), storage);
   if (error)
     return error;
   auto *records = static_cast<Image *>(storage);
@@ -465,7 +471,7 @@ long ImageRegistry::prepare(Transaction &transaction,
 bool ImageRegistry::can_publish(const Transaction &transaction) const {
   return transaction.owner == this &&
          transaction.state == Transaction::State::Protected &&
-         transaction.base == current && transaction.storage &&
+         transaction.revision == revision && transaction.storage &&
          resident.can_adopt(transaction.descriptors) &&
          transaction.storage->arena.can_adopt(transaction.arena);
 }
@@ -474,7 +480,7 @@ long ImageRegistry::publish(Transaction &transaction) {
   if (transaction.owner != this ||
       transaction.state != Transaction::State::Protected)
     return -EINVAL;
-  if (transaction.base != current)
+  if (transaction.revision != revision)
     return -EAGAIN;
   if (!can_publish(transaction))
     return -EINVAL;
@@ -487,6 +493,7 @@ long ImageRegistry::publish(Transaction &transaction) {
     (void)ids.reserve(transaction.candidate->images.size(), unused);
     (void)generations.reserve(1, unused);
   }
+  ++revision;
   current = transaction.candidate;
   transaction.state = Transaction::State::Published;
   return 0;
@@ -518,57 +525,61 @@ long ImageRegistry::adopt_removal(const Snapshot &replacement) {
                      old->ownership.admission() == ModuleOwnership::State::Live))
       return -EBUSY;
   }
-  // Compact writer-only identity views outlive released metadata batches.
-  void *memory;
-  long error = resident.allocate(sizeof(Snapshot), alignof(Snapshot), memory);
-  if (error)
-    return error;
-  auto *next = new (memory) Snapshot{replacement.generation, {}};
-  if (replacement.images.size() > __SIZE_MAX__ / sizeof(Image *))
+  // Writer-only high-water storage. A reopen uses the independently owned
+  // scope snapshot, so readers never observe this buffer being overwritten.
+  if (revision == UINT64_MAX)
     return -EOVERFLOW;
-  error = resident.allocate(replacement.images.size() * sizeof(Image *),
-                            alignof(Image *), memory);
-  if (error)
-    return error;
-  auto **entries = static_cast<const Image **>(memory);
-  for (size_t i = 0; i < replacement.images.size(); ++i)
-    entries[i] = replacement.images[i];
-  next->images = {entries, replacement.images.size()};
-  current = next;
+  const size_t count = replacement.images.size();
+  if (count > capacity) {
+    constexpr size_t max = __SIZE_MAX__ / sizeof(Image *);
+    if (count > max)
+      return -EOVERFLOW;
+    size_t grown = capacity <= max / 2 ? 2 * capacity : max;
+    if (grown < count)
+      grown = count;
+    void *memory;
+    long error =
+        resident.allocate(grown * sizeof(Image *), alignof(Image *), memory);
+    if (error)
+      return error;
+    compact_entries = static_cast<const Image **>(memory);
+    capacity = grown;
+  }
+  ++revision;
+  for (size_t i = 0; i < count; ++i)
+    compact_entries[i] = replacement.images[i];
+  compact = {replacement.generation, {compact_entries, count}};
+  current = &compact;
   return 0;
 }
 
 long ImageRegistry::collect_reclaimed() {
-  long error = 0;
-  for (auto *batch = batches; batch; batch = batch->next) {
-    if (!batch->detached) {
-      bool ready = true;
-      for (const auto &record : batch->records) {
-        ready &= record.ownership.admission() == ModuleOwnership::State::Reclaimed;
-        if (current)
-          for (const auto *image : current->images)
-            if (image == &record)
-              ready = false;
-      }
-      if (!ready)
-        continue;
-      for (auto &record : batch->records) {
-        record.elf.reset();
-        new (&record.dynamic) DynamicInfo();
-        record.path = {};
-        record.ancestry = {};
-        record.dependencies = {};
-        record.bindings = nullptr;
-        // Reclamation remains freestanding, without a libc memset dependency.
-        __builtin_memset_inline(&record.tls, 0, sizeof(record.tls));
-      }
-      batch->detached = true;
+  if (long error = discarded.reset())
+    return error;
+  for (auto **link = &batches; *link;) {
+    auto *batch = *link;
+    bool ready = true;
+    for (const auto &record : batch->records) {
+      ready &=
+          record.ownership.admission() == ModuleOwnership::State::Reclaimed;
+      if (current)
+        for (const auto *image : current->images)
+          if (image == &record)
+            ready = false;
     }
-    long result = batch->arena.reset();
-    if (!error)
-      error = result;
+    if (!ready) {
+      link = &batch->next;
+      continue;
+    }
+    // The arena contains its own descriptor. Transfer it before unmapping
+    // and keep failed unmaps on a separate retry list without reading it.
+    *link = batch->next;
+    if (!discarded.adopt(batch->arena))
+      __builtin_trap();
+    if (long error = discarded.reset())
+      return error;
   }
-  return error;
+  return 0;
 }
 
 } // namespace loader

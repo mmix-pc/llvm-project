@@ -83,6 +83,17 @@ long RuntimeRetirement::prepare_removal(LoaderLocks::Session &session) {
   if (error || candidates.empty())
     return error;
   if (!working) {
+    for (auto **link = &removed; *link; link = &(*link)->next) {
+      auto *entry = *link;
+      if (entry->state != Removal::Reclaimed)
+        continue;
+      *link = entry->next;
+      entry->~Removal();
+      working = new (entry) Removal(page);
+      break;
+    }
+  }
+  if (!working) {
     void *memory;
     error = controls.allocate(sizeof(Removal), alignof(Removal), memory);
     if (error)
