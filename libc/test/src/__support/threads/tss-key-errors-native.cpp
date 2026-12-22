@@ -119,6 +119,19 @@ void free(void *storage) {
 } // namespace LIBC_NAMESPACE_DECL
 
 #include "src/__support/threads/linux/mmix/tss.cpp"
+
+// Shared value access suppresses cancellation without acquiring loader pins.
+static int cancel_state = PTHREAD_CANCEL_ENABLE;
+int LIBC_NAMESPACE::mmix::set_cancel_state(int state, int *old_state) {
+  if (old_state) {
+    assert(state == PTHREAD_CANCEL_DISABLE);
+    *old_state = cancel_state;
+  } else {
+    assert(cancel_state == PTHREAD_CANCEL_DISABLE);
+  }
+  cancel_state = state;
+  return 0;
+}
 #else
 #include "src/__support/threads/tss.cpp"
 #endif
@@ -250,6 +263,7 @@ int main() {
   L::internal::call_tss_destructors();
   assert(callbacks == before_callbacks + 1);
 #ifdef TSS_TEST_SHARED
+  assert(cancel_state == PTHREAD_CANCEL_ENABLE);
   assert(!depth && enters == leaves);
   assert(!live_pins && !live_allocations && allocated == freed);
   assert(releases == last_pin);
