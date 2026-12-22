@@ -134,8 +134,11 @@ def check(name, enabled, entries=(), *, settings=None,
         (('_Static_assert(__LLVM_LIBC_MMIX_AIO_PROVIDER == ' +
           str(int(process_values[1] > 0)) + ', "AIO provider");\n')
          if not source_only else '') +
-        '#if defined(_POSIX_VERSION) || defined(_XOPEN_VERSION)\n'
-        '#error "Do not advertise complete POSIX/XSI conformance"\n#endif\n' +
+        ('#if defined(_POSIX_VERSION) || defined(_XOPEN_VERSION)\n'
+         '#error "Source fallback must not publish configured editions"\n#endif\n'
+         if source_only else
+         '_Static_assert(_POSIX_VERSION == 202405L, "POSIX target edition");\n'
+         '_Static_assert(_XOPEN_VERSION == 800, "XSI target edition");\n') +
         '#ifdef _POSIX_PRIORITIZED_IO\n'
         '#error "Non-PIO publication must not introduce a PIO macro"\n#endif\n')
     # Enabling client-private flags cannot promote a negative provider; disabling
