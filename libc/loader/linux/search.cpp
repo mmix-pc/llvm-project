@@ -53,8 +53,9 @@ static void normalize_absolute(char *path) {
 }
 
 static bool trusted_directory(const char *path) {
-  const char *roots[] = {"/lib", "/usr/lib"};
-  for (const char *root : roots) {
+  // A constant pointer array needs self-relocations in unoptimized builds.
+  for (unsigned n = 0; n < 2; ++n) {
+    const char *root = n ? "/usr/lib" : "/lib";
     size_t i = 0;
     while (root[i] && path[i] == root[i])
       ++i;

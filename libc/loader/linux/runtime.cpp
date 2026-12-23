@@ -204,7 +204,9 @@ long StartupRuntime::reset() {
   // The owning startup arena may be released immediately after this call.
   // Keep borrowed state on failure for retry, but never revisit it on success.
   resident = nullptr;
-  services = {};
+  // Keep the loader independent of libc even without optimization.
+  const LoaderServices empty_services{};
+  __builtin_memcpy_inline(&services, &empty_services, sizeof(services));
   bootstrap = {};
   images = nullptr;
   return 0;
