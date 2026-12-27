@@ -41,7 +41,7 @@ static bool isUnrelaxedGETARelocation(unsigned Opcode,
   return Specifier && Specifier->getSpecifier() == MMIXII::S_GETA;
 }
 
-static bool isDirectGETAValue(uint64_t Value) {
+static bool isDirectPC19Value(uint64_t Value) {
   const int64_t Delta = static_cast<int64_t>(Value);
   constexpr int64_t Min = -(int64_t(1) << 18);
   constexpr int64_t Max = (int64_t(1) << 18) - 4;
@@ -246,7 +246,7 @@ public:
             Fixup.getLoc(), "MMIX GETA target is not instruction aligned");
         return;
       }
-      if (!isDirectGETAValue(Value)) {
+      if (!isDirectPC19Value(Value)) {
         getContext().reportError(Fixup.getLoc(),
                                  "MMIX GETA target is not directly encodable");
         return;
@@ -477,19 +477,43 @@ public:
 
   bool mayNeedRelaxation(unsigned Opcode, ArrayRef<MCOperand> Operands,
                          const MCSubtargetInfo &) const override {
-    return isUnrelaxedGETARelocation(Opcode, Operands);
+    if (Opcode != MMIX::PUSHJ && Opcode != MMIX::PUSHJB)
+      return isUnrelaxedGETARelocation(Opcode, Operands);
+
+    // CodeGen supplies the reserved scratch register. For canonical assembly
+    // wait for the function type to become known before granting relaxation.
+    return Operands[0].getReg() == MMIX::R31 && Operands[1].isExpr() &&
+           (Operands.size() == 3 ||
+            (!Asm->getRelaxAll() &&
+             isa<MCSymbolRefExpr>(Operands[1].getExpr())));
   }
 
-  bool fixupNeedsRelaxationAdvanced(const MCFragment &, const MCFixup &Fixup,
-                                    const MCValue &, uint64_t Value,
+  bool fixupNeedsRelaxationAdvanced(const MCFragment &F, const MCFixup &Fixup,
+                                    const MCValue &Target, uint64_t Value,
                                     bool Resolved) const override {
+    if (Fixup.getKind() == MMIX::fixup_mmix_call) {
+      // ELF may keep a relocation for a global definition even though its
+      // displacement within this input section is already known. Preserve
+      // symbol binding by expanding the address through R_MMIX_GETA.
+      const auto *Sym = static_cast<const MCSymbolELF *>(Target.getAddSym());
+      if (!Sym || !Sym->isInSection() || &Sym->getSection() != F.getParent() ||
+          Target.getSubSym() || (Value & 3) || isDirectPC19Value(Value) ||
+          (F.getOpcode() == MMIX::PUSHJB) != (static_cast<int64_t>(Value) < 0))
+        return false;
+      return F.getOperands().size() == 3 || Sym->getType() == ELF::STT_FUNC;
+    }
     assert(Fixup.getKind() == MMIX::fixup_mmix_geta &&
            "unexpected MMIX relaxable fixup");
-    return !Resolved || ((Value & 3) == 0 && !isDirectGETAValue(Value));
+    return !Resolved || ((Value & 3) == 0 && !isDirectPC19Value(Value));
   }
 
-  void relaxInstruction(MCInst &Inst,
-                        const MCSubtargetInfo &) const override {
+  void relaxInstruction(MCInst &Inst, const MCSubtargetInfo &) const override {
+    if (Inst.getOpcode() == MMIX::PUSHJ || Inst.getOpcode() == MMIX::PUSHJB) {
+      if (Inst.getNumOperands() == 2)
+        Inst.addOperand(MCOperand::createReg(MMIX::R255));
+      Inst.setOpcode(MMIX::PseudoPUSHJ);
+      return;
+    }
     assert(isUnrelaxedGETARelocation(Inst.getOpcode(), Inst.getOperands()) &&
            "unexpected MMIX instruction relaxation");
     Inst.addOperand(

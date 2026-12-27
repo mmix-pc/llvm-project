@@ -9,6 +9,7 @@
 #include "MMIXMCInstLower.h"
 #include "MCTargetDesc/MMIXBaseInfo.h"
 #include "MCTargetDesc/MMIXMCTargetDesc.h"
+#include "MMIXEmissionMode.h"
 #include "llvm/CodeGen/AsmPrinter.h"
 #include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/CodeGen/MachineInstr.h"
@@ -242,4 +243,8 @@ void MMIXMCInstLower::lower(const MachineInstr &MI, MCInst &OutMI) const {
     if (MCOp.isValid())
       OutMI.addOperand(MCOp);
   }
+  // Identify ABI calls even when relaxation is forced before symbol layout.
+  if (MI.getOpcode() == MMIX::PseudoPUSHJ &&
+      EmissionMode == MMIXEmissionMode::ELFObject)
+    OutMI.addOperand(MCOperand::createReg(MMIX::R255));
 }

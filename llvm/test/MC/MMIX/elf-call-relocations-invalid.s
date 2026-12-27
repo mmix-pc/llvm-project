@@ -1,4 +1,6 @@
 # RUN: split-file %s %t
+# RUN: not llvm-mc -triple=mmix -filetype=obj %t/non-abi.s -o %t/non-abi.o 2>&1 | FileCheck %s --check-prefix=NONABI
+# NONABI-COUNT-2: error: MMIX direct call target is out of range
 
 # RUN: not llvm-mc -triple=mmix -filetype=obj %t/local-targets.s \
 # RUN:   -o %t/local-targets.o 2>&1 | FileCheck %s --check-prefix=LOCAL
@@ -91,3 +93,14 @@ BN r1, 0
 call:
 PUSHJ r2, 0
 .reloc call, R_MMIX_PUSHJ_STUBBABLE, external
+
+#--- non-abi.s
+# Explicit register windows and untyped labels do not grant r255 as scratch.
+.type function,@function
+function:
+  .space 262148
+  PUSHJB r30, function
+  PUSHJ r31, label
+  .space 262144
+label:
+  POP 0, 0

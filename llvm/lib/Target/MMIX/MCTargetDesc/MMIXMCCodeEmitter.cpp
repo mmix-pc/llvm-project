@@ -15,6 +15,7 @@
 #include "llvm/MC/MCExpr.h"
 #include "llvm/MC/MCFixup.h"
 #include "llvm/MC/MCInst.h"
+#include "llvm/MC/MCInstBuilder.h"
 #include "llvm/MC/MCInstrInfo.h"
 #include "llvm/MC/MCRegisterInfo.h"
 #include "llvm/MC/MCSubtargetInfo.h"
@@ -109,6 +110,24 @@ public:
   void encodeInstruction(const MCInst &MI, SmallVectorImpl<char> &CB,
                          SmallVectorImpl<MCFixup> &Fixups,
                          const MCSubtargetInfo &STI) const override {
+    if (MI.getOpcode() == MMIX::PseudoPUSHJ) {
+      // A section-end stub can itself be out of reach. Materialize the
+      // address at the call site and keep the return PC after the sequence.
+      MCRegister Scratch = MI.getOperand(2).getReg();
+      const MCExpr *Target = MCSpecifierExpr::create(MI.getOperand(1).getExpr(),
+                                                     MMIXII::S_GETA, Ctx);
+      MCInst Address = MCInstBuilder(MMIX::GETA)
+                           .addReg(Scratch)
+                           .addExpr(Target)
+                           .addImm(MMIXII::GETARelocationReservedSlots);
+      encodeInstruction(Address, CB, Fixups, STI);
+      MCInst Call = MCInstBuilder(MMIX::PUSHGOI)
+                        .addReg(MI.getOperand(0).getReg())
+                        .addReg(Scratch)
+                        .addImm(0);
+      encodeInstruction(Call, CB, Fixups, STI);
+      return;
+    }
     if (!MMIX::validateTPRELInstruction(MI, STI, Ctx))
       return;
     const bool IsExpandedGETA = isExpandedGETARelocation(MI);
