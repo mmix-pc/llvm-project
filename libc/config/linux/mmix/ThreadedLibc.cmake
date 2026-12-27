@@ -112,6 +112,10 @@ function(mmix_configure_threaded_libc)
   target_sources(libc PRIVATE $<TARGET_OBJECTS:mmix_linux_atomic>)
   list(APPEND public_objects mmix_linux_atomic)
   get_property(internal_objects DIRECTORY PROPERTY MMIX_THREAD_SUPPORT_OBJECTS)
+  if(NOT LIBC_MMIX_BUILD_SHARED_LIBC)
+    # PIC archive members can retain GD/LD accesses in a static executable.
+    list(APPEND internal_objects libc.src.__support.OSUtil.linux.mmix.static_tls)
+  endif()
   # Archive collection does not traverse header-library object dependencies.
   # Built-in UTF-8 locales need these tables as well as the public wrappers.
   if(LIBC_MMIX_BUILD_LOCALE)

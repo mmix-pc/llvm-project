@@ -30,6 +30,13 @@ struct TLSLayout {
   uintptr_t mapping_size;
 };
 
+// The validated image must keep its PT_TLS alignment residue after the
+// thread header. Static GD/LD resolution uses the same padding as allocation.
+inline uintptr_t tls_image_padding(const TLSImage &image) {
+  uintptr_t a = image.align ? image.align : 1;
+  return (image.address - sizeof(TLSHeader)) & (a - 1);
+}
+
 // Shared with metadata admission so allocation cannot reject a different
 // alignment-slack formula. No memory is read through image.address here.
 inline TLSError tls_layout(const TLSImage &image, uintptr_t page_size,
@@ -41,8 +48,7 @@ inline TLSError tls_layout(const TLSImage &image, uintptr_t page_size,
     return TLSError::InvalidImage;
   if (a > MAX || image.address > MAX || image.size > MAX - image.address)
     return TLSError::Overflow;
-  uintptr_t r = image.address % a, h = sizeof(TLSHeader) % a;
-  uintptr_t padding = r >= h ? r - h : a - (h - r);
+  uintptr_t padding = tls_image_padding(image);
   if (padding > MAX - sizeof(TLSHeader) ||
       image.size > MAX - sizeof(TLSHeader) - padding)
     return TLSError::Overflow;

@@ -23,6 +23,16 @@ add_object_library(
     -Werror=global-constructors -Werror=exit-time-destructors
 )
 
+if(LIBC_MMIX_BUILD_THREADED_LIBC AND NOT LIBC_MMIX_BUILD_SHARED_LIBC)
+  add_object_library(
+    static_tls
+    SRCS static_tls.cpp dynamic_tls_fatal.cpp
+    DEPENDS .syscall libc.src.__support.OSUtil.linux.loader_services
+      libc.src.__support.threads.linux.mmix.tls_h libc.include.sys_syscall
+    COMPILE_OPTIONS -ffreestanding -fno-builtin -fno-stack-protector -fno-lto
+  )
+endif()
+
 add_object_library(
   syscall_asm
   SRCS
