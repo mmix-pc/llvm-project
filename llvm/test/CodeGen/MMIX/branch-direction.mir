@@ -37,11 +37,20 @@
 # DIS-NEXT: {{.*}}4a 01 00 00{{.*}}BNZ r1, 0
 # DIS-NEXT: {{.*}}f1 ff ff ff{{.*}}JMPB -1
 
+# DIS-LABEL: <parity_directions>:
+# DIS-NEXT: {{.*}}46 01 00 02{{.*}}BOD r1, 2
+# DIS-NEXT: {{.*}}4e 01 00 02{{.*}}BEV r1, 2
+# DIS-NEXT: {{.*}}47 01 ff fe{{.*}}BODB r1, -2
+# DIS-NEXT: {{.*}}4f 01 ff fe{{.*}}BEVB r1, -2
+
 --- |
   define void @branch_directions() nounwind {
     ret void
   }
   define void @conditional_self() nounwind {
+    ret void
+  }
+  define void @parity_directions() nounwind {
     ret void
   }
 ...
@@ -81,5 +90,30 @@ body:             |
 
     INLINEASM &"", 1
     PseudoB $r1, %bb.0, 5
+    PseudoJMP %bb.0
+...
+---
+name:            parity_directions
+alignment:       4
+tracksRegLiveness: true
+selected:        true
+liveins:
+  - { reg: '$r1' }
+body:             |
+  bb.0:
+    liveins: $r1
+    PseudoB $r1, %bb.2, 3
+
+  bb.1:
+    liveins: $r1
+    PseudoB $r1, %bb.3, 7
+
+  bb.2:
+    liveins: $r1
+    PseudoB $r1, %bb.0, 3
+
+  bb.3:
+    liveins: $r1
+    PseudoB $r1, %bb.1, 7
     PseudoJMP %bb.0
 ...

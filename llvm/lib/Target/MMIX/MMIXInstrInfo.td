@@ -2454,6 +2454,14 @@ let isBranch = true, isTerminator = true, isBarrier = true in {
 def : Pat<(brcond i64:$condition, bb:$target),
           (PseudoB $condition, bb:$target, 5)>;
 
+// Branch on bit zero without materializing the masked value.
+def : Pat<(brcond (and i64:$value, 1), bb:$target),
+          (PseudoB $value, bb:$target, 3)>;
+def : Pat<(brcond (seteq (and i64:$value, 1), 0), bb:$target),
+          (PseudoB $value, bb:$target, 7)>;
+def : Pat<(brcond (setne (and i64:$value, 1), 0), bb:$target),
+          (PseudoB $value, bb:$target, 3)>;
+
 // Test the entire register directly when comparing against zero.
 def : Pat<(brcond (seteq i64:$value, 0), bb:$target),
           (PseudoB $value, bb:$target, 1)>;

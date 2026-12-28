@@ -139,8 +139,8 @@ false:
 ; A loop backedge selects the backward opcode only after block placement.
 ; CHECK-LABEL: backward_loop:
 ; CHECK:       [[LOOP:.LBB[0-9_]+]]:
-; CHECK:       SUBU [[CMP:r[0-9]+]],
-; CHECK-NEXT:  BNZB [[CMP]], [[LOOP]]
+; CHECK:       SUBU [[NEXTVAL:r[0-9]+]],
+; CHECK-NEXT:  BNZB [[NEXTVAL]], [[LOOP]]
 define i64 @backward_loop(i64 %count) {
 entry:
   br label %loop
@@ -155,10 +155,11 @@ exit:
   ret i64 %next
 }
 
-; A non-comparison i1 condition branches on nonzero after ABI legalization.
+; Only bit zero carries the i1 argument. Ignore all higher bits.
 ; CHECK-LABEL: branch_boolean:
-; CHECK:       AND [[COND:r[0-9]+]], r231, 1
-; CHECK-NEXT:  BZ [[COND]],
+; CHECK-NOT:   AND
+; CHECK-NOT:   CMP
+; CHECK:       BEV r231,
 define i64 @branch_boolean(i1 %condition) {
 entry:
   br i1 %condition, label %true, label %false
@@ -247,6 +248,60 @@ no:
 define i64 @branch_limit(i64 %x) {
   %c = icmp eq i64 %x, 17
   br i1 %c, label %yes, label %no
+yes:
+  ret i64 5
+no:
+  ret i64 6
+}
+
+; CHECK-LABEL: branch_odd:
+; CHECK-NOT:   AND
+; CHECK-NOT:   CMP
+; CHECK:       BOD r231,
+define i64 @branch_odd(i64 %x) {
+  %low = and i64 %x, 1
+  %c = icmp eq i64 %low, 0
+  br i1 %c, label %yes, label %no, !prof !0
+yes:
+  ret i64 5
+no:
+  ret i64 6
+}
+
+; CHECK-LABEL: branch_other_bits:
+; CHECK:       AND [[BITS:r[0-9]+]], r231, 3
+; CHECK-NEXT:  BZ [[BITS]],
+define i64 @branch_other_bits(i64 %x) {
+  %bits = and i64 %x, 3
+  %c = icmp ne i64 %bits, 0
+  br i1 %c, label %yes, label %no, !prof !0
+yes:
+  ret i64 5
+no:
+  ret i64 6
+}
+
+; CHECK-LABEL: branch_live_mask:
+; CHECK:       AND r231, {{r[0-9]+}}, 1
+; CHECK:       STOU
+define i64 @branch_live_mask(i64 %x, ptr %p) {
+  %low = and i64 %x, 1
+  %c = icmp ne i64 %low, 0
+  br i1 %c, label %write, label %end
+write:
+  store volatile i64 %x, ptr %p
+  br label %end
+end:
+  ret i64 %low
+}
+
+; CHECK-LABEL: branch_bit_one:
+; CHECK:       AND [[SECOND:r[0-9]+]], r231, 2
+; CHECK-NEXT:  BZ [[SECOND]],
+define i64 @branch_bit_one(i64 %x) {
+  %bits = and i64 %x, 2
+  %c = icmp ne i64 %bits, 0
+  br i1 %c, label %yes, label %no, !prof !0
 yes:
   ret i64 5
 no:
