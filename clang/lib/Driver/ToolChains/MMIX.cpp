@@ -27,6 +27,30 @@ using namespace clang::driver;
 using namespace clang::driver::toolchains;
 using namespace llvm::opt;
 
+const char *toolchains::getMMIXLinker(const ToolChain &TC,
+                                      const ArgList &Args) {
+  const Driver &D = TC.getDriver();
+  if (D.getDiags().hasErrorOccurred())
+    return nullptr;
+
+  std::string Path = TC.GetLinkerPath();
+  if (D.getDiags().hasErrorOccurred())
+    return nullptr;
+
+  // An alternate name or wrapper needs an explicit LLD flavor. Both
+  // toolchains already reject any other -fuse-ld= value.
+  if (Args.hasArg(options::OPT_ld_path_EQ)) {
+    StringRef Name = llvm::sys::path::filename(Path);
+    if (Name != "ld.lld" && Name != "ld.lld.exe" &&
+        !Args.hasArg(options::OPT_fuse_ld_EQ)) {
+      D.Diag(diag::err_drv_clang_unsupported)
+          << "an alternate MMIX linker name without -fuse-ld=lld";
+      return nullptr;
+    }
+  }
+  return Args.MakeArgString(Path);
+}
+
 namespace {
 
 class UnsupportedAssembler final : public Tool {
@@ -86,8 +110,6 @@ static bool diagnoseUnsupportedLinkMode(Compilation &C, const ToolChain &TC,
   for (StringRef Value : Args.getAllArgValues(options::OPT_Xlinker))
     if (isLinkerPluginOption(Value))
       return Diagnose("linker plugin loading for MMIX");
-  if (Args.hasArg(options::OPT_ld_path_EQ))
-    return Diagnose("custom linker selection for MMIX");
   if (const Arg *A = Args.getLastArg(options::OPT_fuse_ld_EQ)) {
     if (StringRef(A->getValue()) != "lld")
       return Diagnose("non-lld linker selection for MMIX");
@@ -330,7 +352,9 @@ public:
     CmdArgs.push_back("-o");
     CmdArgs.push_back(Output.getFilename());
 
-    const char *Exec = Args.MakeArgString(TC.GetLinkerPath());
+    const char *Exec = getMMIXLinker(TC, Args);
+    if (!Exec)
+      return;
     C.addCommand(std::make_unique<Command>(
         JA, *this, ResponseFileSupport::AtFileCurCP(), Exec, CmdArgs, Inputs,
         Output));

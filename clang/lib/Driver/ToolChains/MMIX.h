@@ -15,6 +15,9 @@ namespace clang {
 namespace driver {
 namespace toolchains {
 
+/// Resolve the ELF LLD executable for both MMIX toolchains.
+const char *getMMIXLinker(const ToolChain &TC, const llvm::opt::ArgList &Args);
+
 class LLVM_LIBRARY_VISIBILITY MMIXToolChain final : public ToolChain {
 public:
   MMIXToolChain(const Driver &D, const llvm::Triple &Triple,

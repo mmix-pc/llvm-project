@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "MMIXLinux.h"
+#include "MMIX.h"
 #include "clang/Basic/DiagnosticDriver.h"
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
@@ -105,10 +106,6 @@ public:
     const bool Relocatable = Args.hasArg(options::OPT_r);
     if (Relocatable && (LTOMode != LTOK_None || HasIRInput)) {
       Reject("LTO relocatable linking for MMIX Linux");
-      return;
-    }
-    if (Args.hasArg(options::OPT_ld_path_EQ)) {
-      Reject("custom linker selection for MMIX Linux");
       return;
     }
     const bool Shared = Args.hasArg(options::OPT_shared);
@@ -289,8 +286,8 @@ public:
     Args.addAllArgs(CmdArgs, {options::OPT_T_Group});
     CmdArgs.push_back("-o");
     CmdArgs.push_back(Output.getFilename());
-    const char *Exec = Args.MakeArgString(TC.GetLinkerPath());
-    if (D.getDiags().hasErrorOccurred())
+    const char *Exec = getMMIXLinker(TC, Args);
+    if (!Exec)
       return;
     C.addCommand(std::make_unique<Command>(JA, *this,
                                            ResponseFileSupport::AtFileCurCP(),

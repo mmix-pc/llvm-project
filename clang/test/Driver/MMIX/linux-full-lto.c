@@ -20,7 +20,7 @@
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full -flto=thin -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=THIN
 // RUN: not %clang --target=mmix-unknown-linux -r -flto=full -### %t/native.o 2>&1 | FileCheck %s --check-prefix=PARTIAL
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full -Wl,-plugin,bad.so -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=REJECT
-// RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full --ld-path=bad -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=CUSTOM
+// RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full --ld-path=%t/missing/ld.lld -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=CUSTOM
 // RUN: %clang --target=mmix-unknown-linux -nostdlib -flto=full -shared -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=DYNAMIC
 // RUN: %clang --target=mmix-unknown-linux -nostdlib -flto=full -pie -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=DYNAMIC
 // RUN: not %clang --target=mmix-unknown-linux -nostdlib -flto=thin -shared -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=THIN
@@ -41,7 +41,7 @@
 // PARTIAL: error: the clang compiler does not support 'LTO relocatable linking for MMIX Linux'
 // REJECT: error: unsupported option
 // DYNAMIC: "-mllvm" "-relocation-model=pic"
-// CUSTOM: error: the clang compiler does not support 'custom linker selection for MMIX Linux'
+// CUSTOM: error: invalid linker name in argument '--ld-path={{.*}}missing/ld.lld'
 // MISSING: undefined symbol: provider
 
 //--- entry.c
