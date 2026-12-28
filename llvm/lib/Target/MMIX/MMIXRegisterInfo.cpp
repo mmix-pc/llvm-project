@@ -14,6 +14,7 @@
 #include "MMIXMachineFunctionInfo.h"
 #include "llvm/ADT/BitVector.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
+#include "llvm/CodeGen/MachineRegisterInfo.h"
 #include "llvm/CodeGen/TargetSubtargetInfo.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -97,6 +98,39 @@ static unsigned getRegisterOffsetOpcode(unsigned Opcode) {
   }
 }
 
+// The generic callee-save reload has no FrameDestroy flag. Recognize the
+// reserved FP definition in its own save slot immediately before the fixed
+// frame release. In a leaf SP still addresses the bottom of that frame.
+static bool isFixedLeafFPRestore(const MachineFunction &MF,
+                                 const MachineInstr &MI, int FI) {
+  const MachineFrameInfo &MFI = MF.getFrameInfo();
+  if (MI.getOpcode() != MMIX::LDOUI ||
+      MI.getOperand(0).getReg() != MMIX::R253 || MFI.hasCalls() ||
+      MFI.hasTailCall() || MFI.adjustsStack() || MFI.hasVarSizedObjects() ||
+      MFI.hasOpaqueSPAdjustment() || MFI.isFrameAddressTaken() ||
+      MF.hasInlineAsm() ||
+      MF.getSubtarget().getRegisterInfo()->hasStackRealignment(MF))
+    return false;
+
+  ArrayRef<CalleeSavedInfo> CSI = MFI.getCalleeSavedInfo();
+  if (CSI.size() != 1 || CSI.front().getReg() != MMIX::R253 ||
+      CSI.front().isSpilledToReg() || CSI.front().getFrameIdx() != FI)
+    return false;
+
+  auto Next = std::next(MI.getIterator());
+  while (Next != MI.getParent()->end() && Next->isCFIInstruction())
+    ++Next;
+  if (Next == MI.getParent()->end() ||
+      !Next->getFlag(MachineInstr::FrameDestroy))
+    return false;
+
+  for (const MachineInstr &Def : MF.getRegInfo().def_instructions(MMIX::R254))
+    if (!Def.getFlag(MachineInstr::FrameSetup) &&
+        !Def.getFlag(MachineInstr::FrameDestroy))
+      return false;
+  return true;
+}
+
 bool MMIXRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
                                            int SPAdj, unsigned FIOperandNum,
                                            RegScavenger *) const {
@@ -136,6 +170,19 @@ bool MMIXRegisterInfo::eliminateFrameIndex(MachineBasicBlock::iterator II,
                               MF.getFrameInfo().getStackSize() +
                               MF.getFrameInfo().getOffsetAdjustment() +
                               MI.getOperand(FIOperandNum + 1).getImm());
+  }
+
+  // Use the same adjusted SP as the prologue store when the complete
+  // displacement fits the immediate form. Keep the FP fallback otherwise.
+  if (!SPAdj && FrameReg == MMIX::R253 &&
+      isFixedLeafFPRestore(MF, MI, FrameIndex)) {
+    int64_t Disp;
+    if (!AddOverflow(Offset.getFixed(),
+                     int64_t(MF.getFrameInfo().getStackSize()), Disp) &&
+        isUInt<8>(Disp)) {
+      FrameReg = MMIX::R254;
+      Offset = StackOffset::getFixed(Disp);
+    }
   }
 
   int64_t FixedOffset = Offset.getFixed();

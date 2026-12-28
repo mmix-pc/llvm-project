@@ -1,0 +1,69 @@
+# RUN: llc -mtriple=mmix -run-pass=prolog-epilog -verify-machineinstrs -o - %s | FileCheck %s
+
+# CHECK-LABEL: name: leaf
+# CHECK: STOUI killed $r253, $r254, 8
+# CHECK: $r255 = NEGUI 0, 16
+# CHECK-NEXT: $r250 = LDOU $r253, killed $r255
+# CHECK-NEXT: frame-destroy CFI_INSTRUCTION def_cfa $r254, 16
+# CHECK-NEXT: $r253 = LDOUI $r254, 8 :: (load (s64) from %stack.1)
+# CHECK-NEXT: frame-destroy CFI_INSTRUCTION same_value $r253
+# CHECK-NEXT: $r254 = frame-destroy ADDUI $r254, 16
+# CHECK-LABEL: name: far
+# CHECK: $r255 = NEGUI 0, 8
+# CHECK-NEXT: $r253 = LDOU $r253, killed $r255
+# CHECK-LABEL: name: adjusted
+# CHECK: $r254 = SUBUI $r254, 8
+# CHECK-NEXT: $r254 = ADDUI $r254, 8
+# CHECK: $r255 = NEGUI 0, 8
+# CHECK-NEXT: $r253 = LDOU $r253, killed $r255
+# CHECK-LABEL: name: edges
+# CHECK: $r250 = LDOUI $r254, 0
+# CHECK: $r250 = LDOUI $r254, 255
+# CHECK: $r255 = NEGUI 0, 1
+# CHECK-NEXT: $r250 = LDOU $r254, killed $r255
+# CHECK: $r255 = SETL 256
+# CHECK-NEXT: $r250 = LDOU $r254, killed $r255
+
+--- |
+  define void @leaf() "frame-pointer"="all" { ret void }
+  define void @far() "frame-pointer"="all" { ret void }
+  define void @adjusted() "frame-pointer"="all" { ret void }
+  define void @edges() { ret void }
+...
+---
+name: leaf
+stack:
+  - { id: 0, size: 8, alignment: 8 }
+body: |
+  bb.0:
+    $r250 = LDOUI %stack.0, 0
+    POP 0, 0
+...
+---
+name: far
+stack:
+  - { id: 0, size: 256, alignment: 8 }
+body: |
+  bb.0:
+    POP 0, 0
+...
+---
+name: adjusted
+body: |
+  bb.0:
+    $r254 = SUBUI $r254, 8
+    $r254 = ADDUI $r254, 8
+    POP 0, 0
+...
+---
+name: edges
+fixedStack:
+  - { id: 0, offset: 0, size: 8, alignment: 8, isImmutable: true, isAliased: false }
+body: |
+  bb.0:
+    $r250 = LDOUI %fixed-stack.0, 0
+    $r250 = LDOUI %fixed-stack.0, 255
+    $r250 = LDOUI %fixed-stack.0, -1
+    $r250 = LDOUI %fixed-stack.0, 256
+    POP 0, 0
+...
