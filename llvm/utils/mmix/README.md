@@ -31,6 +31,30 @@ providers are installed. Custom libc CMake builds can explicitly enable
 `LIBC_MMIX_BUILD_NDBM=ON` together with `LIBC_MMIX_BUILD_CORE=ON` to select
 both the header and implementation.
 
+## Host compiler selection
+
+For a new build both drivers prefer native `clang` and `clang++`. They
+search PATH for a matching pair in the same directory, skipping cross
+compilers. If no native Clang pair qualifies, they try `gcc` and `g++`.
+The drivers check the target architecture, Linux target, compiler family
+and major/minor version. Use `--plan` to inspect `host_compilers`.
+
+Set `CC` and `CXX` to executable names or paths to override the default.
+For example, to select GCC for a fresh SDK build:
+
+```sh
+CC=gcc CXX=g++ python3 llvm/utils/mmix/build-linux-toolchain.py \
+  --linux-source '<linux-source-dir>' --build-dir '<build-dir>' \
+  --prefix '<install-prefix>'
+```
+
+With one override, the driver looks for its conventional sibling in
+the same directory. Invalid overrides and build failures stop the build.
+Incremental runs retain their recorded drivers, including existing GCC
+builds. Use a fresh build directory to switch compilers. This policy
+applies to SDK host tools and host generators. Target builds keep using
+the MMIX cross compiler.
+
 ## Optional Linux runtime tests
 
 An x86-64 Linux host can run the atomic fork and spawn-event fixtures

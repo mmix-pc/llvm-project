@@ -9,6 +9,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -122,12 +124,99 @@ def source_state(root):
             'untracked': {n: record(root / n) for n in names if n}}
 
 
-def host_identity():
+def _driver(value):
+    # clang++ selects C++ link mode by argv[0]. Do not resolve its symlink.
+    path = shutil.which(str(value))
+    if not path:
+        raise ValueError(f'missing host compiler: {value!r}')
+    return os.path.abspath(path)
+
+
+def _companion(driver, cxx):
+    for cc, cpp in [('clang', 'clang++'), ('gcc', 'g++'), ('cc', 'c++')]:
+        old, new = (cc, cpp) if cxx else (cpp, cc)
+        path = Path(driver)
+        match = re.fullmatch(r'(.*-)?' + re.escape(old) + r'(-[\d.]+)?', path.name)
+        if match:
+            prefix, suffix = match.groups('')
+            return str(path.with_name(prefix + new + suffix))
+    raise ValueError('cannot infer matching compiler; specify both CC and CXX')
+
+
+def _probe(driver, language):
+    def output(*args):
+        try:
+            return subprocess.check_output([driver, *args], input='', text=True,
+                                           stderr=subprocess.PIPE, timeout=15)
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError(f'cannot probe host compiler {driver}: {error}') from error
+
+    triple = output('-dumpmachine').strip()
+    if triple.partition('-')[0] != platform.machine() or 'linux' not in triple.split('-'):
+        raise ValueError(f'{driver} targets {triple}, expected native {platform.machine()} Linux')
+    macros = dict(re.findall(r'^#define (\w+) (\d+)$',
+                             output('-dM', '-E', '-x', language, '-'), re.M))
+    if '__clang__' in macros:
+        return 'clang', macros['__clang_major__'], macros['__clang_minor__']
+    if '__GNUC__' in macros:
+        return 'gcc', macros['__GNUC__'], macros['__GNUC_MINOR__']
+    raise ValueError(f'unsupported host compiler: {driver}')
+
+
+def host_compilers(cc=None, cxx=None, *, previous=None):
+    """Select native drivers once. Never retry a failed LLVM build with GCC."""
+    cc = os.environ.get('CC') if cc is None else cc
+    cxx = os.environ.get('CXX') if cxx is None else cxx
+    if previous:
+        for key, requested in [('CC', cc), ('CXX', cxx)]:
+            if requested is not None and _driver(requested) != previous[key]:
+                raise ValueError(f'{key} conflicts with the recorded host compiler; '
+                                 'use a new full-build directory')
+        return {key: _driver(previous[key]) for key in ('CC', 'CXX')}
+
+    def pair(c, cpp, expected=None):
+        c, cpp = _driver(c), _driver(cpp)
+        family = _probe(c, 'c')
+        if family != _probe(cpp, 'c++') or (expected and family[0] != expected):
+            raise ValueError(f'incompatible host compiler pair: {c}, {cpp}')
+        return {'CC': c, 'CXX': cpp}
+
+    if cc is not None or cxx is not None:
+        if cc is None:
+            cc = _companion(_driver(cxx), False)
+        if cxx is None:
+            cxx = _companion(_driver(cc), True)
+        return pair(cc, cxx)
+
+    errors = []
+    for c, cpp in [('clang', 'clang++'), ('gcc', 'g++')]:
+        # A cross SDK may shadow a native Clang later on PATH.
+        for directory in dict.fromkeys(os.get_exec_path()):
+            candidate = shutil.which(c, path=directory)
+            if not candidate:
+                continue
+            try:
+                return pair(candidate, Path(candidate).with_name(cpp), c)
+            except ValueError as error:
+                errors.append(str(error))
+    raise ValueError('no usable native compiler pair (clang/clang++ or gcc/g++): '
+                     + '; '.join(errors))
+
+
+def cached_compilers(cache):
+    if not cache.is_file():
+        return None
+    values = dict(re.findall(r'^CMAKE_(C|CXX)_COMPILER:[^=]+=(.+)$',
+                             cache.read_text(), re.M))
+    if len(values) != 2:
+        raise ValueError(f'incomplete host compiler cache: {cache}')
+    return {'CC': values['C'], 'CXX': values['CXX']}
+
+
+def host_identity(compilers):
     result = {}
-    for name, default in [('CC', 'cc'), ('CXX', 'c++'), ('CMAKE', 'cmake'),
-                          ('NINJA', 'ninja'), ('PYTHON', 'python3')]:
-        value = (os.environ.get(name, default) if name in ('CC', 'CXX')
-                 else sys.executable if name == 'PYTHON' else default)
+    for name, value in [*compilers.items(), ('CMAKE', 'cmake'), ('NINJA', 'ninja'),
+                        ('PYTHON', sys.executable)]:
         path = shutil.which(value)
         if path is None:
             raise ValueError('missing host tool (use an executable path): ' + value)
@@ -151,20 +240,36 @@ class State:
         self.work = work
         self.sdk = work / ('package' if product else 'sdk')
         self.path = work / 'state/build.json'
-        self.identity = {'source': str(source), 'linux': str(linux),
-                         'work': str(work), 'host': host_identity()}
-        if product:
-            self.identity['product'] = product
-            self.identity['sdk'] = self.identity.pop('linux')
+        self.host_stage = 'generators' if product else 'host'
+        previous = None
         if mode == 'incremental':
             if not self.path.is_file():
                 raise ValueError('no incremental state; use --mode full with an empty build directory')
             self.data = json.loads(self.path.read_text())
-            if self.data.get('schema') != SCHEMA or self.data['identity'] != self.identity:
+            if self.data.get('schema') != SCHEMA:
+                raise ValueError('incompatible build identity; use a new full-build directory')
+            cached = cached_compilers(work / self.host_stage / 'CMakeCache.txt')
+            previous = self.data.get('host_compilers', cached)
+            if cached and previous != cached:
+                raise ValueError('host compiler cache differs from recorded drivers')
+            # Older state stored canonical binaries only. Without a cache,
+            # reconstruct the old defaults and verify the identity below.
+            if not previous:
+                previous = {k: _driver(os.environ.get(k, default))
+                            for k, default in [('CC', 'cc'), ('CXX', 'c++')]}
+        self.compilers = host_compilers(previous=previous)
+        self.identity = {'source': str(source), 'linux': str(linux),
+                         'work': str(work), 'host': host_identity(self.compilers)}
+        if product:
+            self.identity['product'] = product
+            self.identity['sdk'] = self.identity.pop('linux')
+        if mode == 'incremental':
+            if self.data['identity'] != self.identity:
                 raise ValueError('incompatible build identity; use a new full-build directory')
         else:
             self.data = {'schema': SCHEMA, 'identity': self.identity,
                          'configurations': {}, 'components': {}, 'component_inputs': {}, 'status': 'new'}
+        self.data['host_compilers'] = self.compilers
         self.recovering = self.data['status'] != 'complete'
         self.changed = {}
         self.events = []
@@ -194,6 +299,15 @@ class State:
                 if (path.exists() or path.is_symlink()) and name not in self.data['components'].get(owner, {}):
                     if record(path) != expected:
                         raise ValueError('modified interrupted install product: ' + name)
+
+    def host_flags(self):
+        # Retain the original configure command for an existing legacy cache.
+        old = self.data['configurations'].get(self.host_stage)
+        if (old and (self.work / self.host_stage / 'CMakeCache.txt').is_file()
+                and not any(x.startswith('-DCMAKE_C_COMPILER=') for x in old['command'])):
+            return []
+        return [f"-DCMAKE_C_COMPILER={self.compilers['CC']}",
+                f"-DCMAKE_CXX_COMPILER={self.compilers['CXX']}"]
 
     def configure(self, directory, command, tools, providers):
         key = directory.name

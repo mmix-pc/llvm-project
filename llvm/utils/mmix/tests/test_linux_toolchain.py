@@ -47,6 +47,79 @@ class SDKTest(unittest.TestCase):
         return S.publish(self.session.sdk, prefix, replace, smoke, self.work,
                          {'test': True}, discard_previous=discard)
 
+    def test_host_driver_selection_and_explicit_overrides(self):
+        tools = self.root / 'tools'
+        for name in ('clang', 'clang++', 'gcc', 'g++'):
+            self.file(tools, name).chmod(0o755)
+        with patch.dict(os.environ, {'PATH': str(tools)}, clear=True), \
+                patch.object(S, '_probe', side_effect=lambda path, lang:
+                             ('clang' if 'clang' in Path(path).name else 'gcc', 1, 0)):
+            self.assertEqual(S.host_compilers()['CXX'], str(tools / 'clang++'))
+            with patch.dict(os.environ, {'CC': 'gcc'}):
+                self.assertEqual(S.host_compilers()['CXX'], str(tools / 'g++'))
+                self.assertEqual(S.host_compilers('clang')['CC'], str(tools / 'clang'))
+            self.assertEqual(S.host_compilers(cxx='g++')['CC'], str(tools / 'gcc'))
+            with self.assertRaisesRegex(ValueError, 'missing host compiler'):
+                S.host_compilers('missing')
+            with self.assertRaisesRegex(ValueError, 'incompatible host compiler'):
+                S.host_compilers('clang', 'g++')
+            (tools / 'clang++').unlink()
+            self.assertEqual(S.host_compilers()['CC'], str(tools / 'gcc'))
+            with self.assertRaisesRegex(ValueError, 'missing host compiler'):
+                S.host_compilers('clang')
+            (tools / 'g++').unlink()
+            with self.assertRaisesRegex(ValueError, 'no usable native'):
+                S.host_compilers()
+
+    def test_cross_clang_does_not_shadow_native_pair(self):
+        cross, native = self.root / 'cross', self.root / 'native'
+        for folder in (cross, native):
+            for name in ('clang', 'clang++'):
+                self.file(folder, name).chmod(0o755)
+
+        def output(cmd, **kwargs):
+            if cmd[1] == '-dumpmachine':
+                if Path(cmd[0]).parent == cross:
+                    return 'mmix-unknown-linux'
+                return S.platform.machine() + '-unknown-linux-gnu'
+            return '#define __clang__ 1\n#define __clang_major__ 20\n#define __clang_minor__ 0\n'
+
+        with patch.dict(os.environ, {'PATH': os.pathsep.join(map(str, (cross, native)))},
+                        clear=True), patch.object(S.subprocess, 'check_output', output):
+            self.assertEqual(S.host_compilers()['CXX'], str(native / 'clang++'))
+            with self.assertRaisesRegex(ValueError, 'targets mmix'):
+                S.host_compilers('clang', 'clang++')
+
+    def test_existing_state_uses_cached_driver_names(self):
+        host = self.work / 'host'
+        cache = self.file(host, 'CMakeCache.txt')
+        drivers = self.session.compilers
+        cache.write_text('CMAKE_C_COMPILER:FILEPATH=' + drivers['CC'] +
+                         '\nCMAKE_CXX_COMPILER:STRING=' + drivers['CXX'] + '\n')
+        self.session.data.pop('host_compilers')
+        self.session.data['configurations']['host'] = {'command': ['cmake']}
+        self.session.save()
+        with patch.object(S, '_probe', side_effect=AssertionError('unexpected re-selection')):
+            loaded = S.State(self.work, self.source, self.linux, 'incremental')
+        self.assertEqual(loaded.compilers, drivers)
+        self.assertEqual(loaded.host_flags(), [])
+        loaded.save()
+        with patch.dict(os.environ, {'CC': sys.executable}):
+            with self.assertRaisesRegex(ValueError, 'conflicts'):
+                S.State(self.work, self.source, self.linux, 'incremental')
+        cache.write_text(cache.read_text().replace(drivers['CC'], sys.executable))
+        with self.assertRaisesRegex(ValueError, 'cache differs'):
+            S.State(self.work, self.source, self.linux, 'incremental')
+
+    def test_host_configuration_is_pinned_and_failure_does_not_retry(self):
+        build = D.Build(self.work, self.session.sdk, 1, self.session)
+        with patch.object(D, 'run', side_effect=subprocess.CalledProcessError(1, 'cmake')) as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                build.host_tools()
+        run.assert_called_once()
+        self.assertIn('-DCMAKE_C_COMPILER=' + self.session.compilers['CC'], run.call_args.args)
+        self.assertIn('-DCMAKE_CXX_COMPILER=' + self.session.compilers['CXX'], run.call_args.args)
+
     def test_driver_configuration_migration_preserves_unowned_files(self):
         self.work.mkdir()
         build = D.Build(self.work, self.session.sdk, 1, self.session)
@@ -421,7 +494,7 @@ class SDKTest(unittest.TestCase):
         self.file(project, 'main.c', b'int main(void) { return 0; }\n')
         self.file(project, 'header.h', b'#define ANSWER 42\n')
         cmake = '''cmake_minimum_required(VERSION 3.20)
-project(Fixture C)
+project(Fixture C CXX)
 add_executable(tool main.c)
 install(TARGETS tool DESTINATION bin)
 install(FILES header.h DESTINATION include)
@@ -430,6 +503,9 @@ install(FILES header.h DESTINATION include)
         b = D.Build(self.work, self.session.sdk, 1, self.session)
         with patch.object(D, 'SOURCE', self.source):
             b.configure(b.host, 'llvm', '-DCMAKE_INSTALL_PREFIX=' + str(b.stage))
+            self.assertEqual(S.cached_compilers(b.host / 'CMakeCache.txt'), self.session.compilers)
+            restored = S.State(self.work, self.source, self.linux, 'incremental')
+            self.assertEqual(restored.compilers, self.session.compilers)
             b.build(b.host)
             b.install(b.host, b.stage)
             header = b.stage / 'include/header.h'

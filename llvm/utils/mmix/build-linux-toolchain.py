@@ -40,7 +40,9 @@ class Build(BuildBase):
             run(*command)
             return
         tools, providers = {}, {}
-        if directory != self.host:
+        if directory == self.host:
+            command.extend(self.session.host_flags())
+        else:
             tools = {key: state.digest(self.tools / name) for key, name in
                      (("compiler", "clang"), ("linker", "ld.lld"),
                       ("archiver", "llvm-ar"), ("ranlib", "llvm-ranlib"))}
@@ -299,7 +301,8 @@ def plan(work, linux, prefix, mode, replace):
     if mode == 'full':
         if work.exists() and any(work.iterdir()):
             raise ValueError('full mode requires an empty build directory')
-        result = {'mode': mode, 'reason': 'cold build', 'stages': 'all'}
+        result = {'mode': mode, 'reason': 'cold build', 'stages': 'all',
+                  'host_compilers': state.host_compilers()}
     else:
         session = state.State(work, SOURCE, linux, mode)
         stages = ['host', 'linux-uapi', 'builtins-generic', 'builtins-linux',
@@ -313,6 +316,7 @@ def plan(work, linux, prefix, mode, replace):
             tool_change = any(c['tools'].get('compiler', compiler) != compiler
                               for c in session.data['configurations'].values())
         result = {'mode': mode, 'recovery': session.recovering,
+                  'host_compilers': session.compilers,
                   'source_identity_changed': old_inputs != now,
                   'stages': [{'stage': name,
                               'configure': 'reuse matching flags; Ninja retains CMake regeneration',

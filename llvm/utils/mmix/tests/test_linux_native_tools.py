@@ -109,6 +109,14 @@ class NativeTest(unittest.TestCase):
         N.mirror(source, target, S.inventory(source), {})
         self.assertFalse((target / 'interrupted.h').exists())
 
+    def test_generators_use_the_selected_host_pair(self):
+        with patch.object(self.build, 'configure') as configure, patch.object(self.build, 'build'):
+            self.build.host_generators()
+        self.assertIn('-DCMAKE_C_COMPILER=' + self.session.compilers['CC'],
+                      configure.call_args.args[1])
+        self.assertIn('-DCMAKE_CXX_COMPILER=' + self.session.compilers['CXX'],
+                      configure.call_args.args[1])
+
     def test_target_configuration_uses_host_generators_and_target_providers(self):
         flags = self.build.target_flags()
         self.assertIn('-DCMAKE_FIND_ROOT_PATH_MODE_LIBRARY=ONLY', flags)

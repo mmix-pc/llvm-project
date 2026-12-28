@@ -113,7 +113,7 @@ class NativeBuild(BuildBase):
             print('configure unchanged:', directory.name, flush=True)
 
     def host_generators(self):
-        self.configure(self.generators, ['-DLLVM_ENABLE_PROJECTS=clang',
+        self.configure(self.generators, [*self.session.host_flags(), '-DLLVM_ENABLE_PROJECTS=clang',
                        f'-DLLVM_DEFAULT_TARGET_TRIPLE={TRIPLE}'])
         self.build(self.generators, *GENERATORS)
 
@@ -264,7 +264,9 @@ def plan(work, sdk, prefix, mode, replace):
     if mode == 'full' and work.exists() and any(work.iterdir()):
         raise ValueError('full mode requires an empty build directory')
     if mode == 'incremental':
-        state.State(work, SOURCE, sdk, mode, product=PRODUCT)
+        compilers = state.State(work, SOURCE, sdk, mode, product=PRODUCT).compilers
+    else:
+        compilers = state.host_compilers()
     if prefix.exists():
         if not replace:
             raise ValueError('prefix exists; use --replace-managed or a new prefix')
@@ -272,6 +274,7 @@ def plan(work, sdk, prefix, mode, replace):
     if not (sdk / 'sysroots' / TRIPLE / 'usr/include/stdio.h').is_file():
         raise ValueError('missing SDK sysroot')
     return {'mode': mode, 'source': str(SOURCE), 'sdk': str(sdk),
+            'host_compilers': compilers,
             'projects': ['llvm', 'clang', 'lld'], 'required_tools': TOOLS,
             'excluded_tools': {'llvm-exegesis': 'no MMIX measurement backend'},
             'stages': ['host-generators', 'sdk-inputs', 'target-tools', 'package'],
