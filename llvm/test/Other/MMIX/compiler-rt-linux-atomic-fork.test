@@ -1,5 +1,5 @@
 # REQUIRES: mmix-registered-target, mmix-native-linux-clang
-# RUN: %python %s %S/../../../../compiler-rt/lib/builtins %S/Inputs/compiler-runtime/linux-atomic-fork.c %t "%mmix_host_cxx"
+# RUN: %python %s %S/../../../../compiler-rt/lib/builtins %S/Inputs/compiler-runtime/linux-atomic-fork.c %t %mmix_host_clangxx
 
 # Source-level lock-state coverage only, not a guest fork/signal/cancellation
 # qualification. Compile the unmodified provider separately for MMIX ELF checks.

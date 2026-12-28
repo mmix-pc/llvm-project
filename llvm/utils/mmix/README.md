@@ -31,6 +31,35 @@ providers are installed. Custom libc CMake builds can explicitly enable
 `LIBC_MMIX_BUILD_NDBM=ON` together with `LIBC_MMIX_BUILD_CORE=ON` to select
 both the header and implementation.
 
+## Optional Linux runtime tests
+
+An x86-64 Linux host can run the atomic fork and spawn-event fixtures
+independently of the compiler used to build LLVM. Set the following
+variables for llvm-lit. Use a native Clang C++ driver and a matching
+MMIX Linux SDK. Run from the LLVM checkout root.
+
+```sh
+MMIX_HOST_CLANGXX='<native-clang++>' \
+MMIX_SPAWN_SYSROOT='<install-prefix>/sysroots/mmix-unknown-linux' \
+  '<build-dir>/bin/llvm-lit' -j4 -sv --show-unsupported \
+  llvm/test/Other/MMIX/compiler-rt-linux-atomic-fork.test \
+  llvm/test/Other/MMIX/libc-linux-atomic-fork-rollback.test \
+  llvm/test/Other/MMIX/libc-linux-spawn-event-transport.test \
+  llvm/test/Other/MMIX/libc-linux-spawn-event-parent.test
+```
+
+The host override applies only to the Clang-specific fixtures. Without
+it the atomic tests retain the build compiler selection. A supplied
+sysroot enables the parent test and uses its `usr/include` for the
+transport test. An explicit `MMIX_SPAWN_UAPI` overrides that directory
+and can also enable transport by itself. It must contain `asm/spawn.h`,
+`asm/unistd.h` and `asm/unistd_64.h`. The parent test also needs
+`usr/include/spawn.h` under the sysroot. With a sysroot and no explicit
+host driver, lit tries the build's Clang or a native clang++ on PATH.
+Invalid explicit inputs fail discovery. Transport without host Clang
+checks target code only. Native injection and MMIX object checks do
+not establish guest execution.
+
 ## Incremental builds and updates
 
 The default `--mode full` still requires an empty build directory. It now keeps
