@@ -15,8 +15,7 @@
 ; CHECK-LABEL: canonical_output:
 ; CHECK-NEXT: [[LOOP:\.LBB[0-9]+_[0-9]+]]:
 ; CHECK-NEXT: SUBU [[COUNTER:r[0-9]+]], [[COUNTER]], 1
-; CHECK-NEXT: CMPU [[CONDITION:r[0-9]+]], [[COUNTER]], 0
-; CHECK-NEXT: BNZB [[CONDITION]], [[LOOP]]
+; CHECK-NEXT: BNZB [[COUNTER]], [[LOOP]]
 ; CHECK:      GETA [[ADDRESS:r[0-9]+]], %geta(canonical_data)
 ; CHECK-NEXT: LDOU [[VALUE:r[0-9]+]], [[ADDRESS]], 0
 ; CHECK-NEXT: ADDU r{{[0-9]+}}, [[VALUE]], 7

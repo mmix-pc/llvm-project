@@ -2454,6 +2454,12 @@ let isBranch = true, isTerminator = true, isBarrier = true in {
 def : Pat<(brcond i64:$condition, bb:$target),
           (PseudoB $condition, bb:$target, 5)>;
 
+// Test the entire register directly when comparing against zero.
+def : Pat<(brcond (seteq i64:$value, 0), bb:$target),
+          (PseudoB $value, bb:$target, 1)>;
+def : Pat<(brcond (setne i64:$value, 0), bb:$target),
+          (PseudoB $value, bb:$target, 5)>;
+
 class MMIXBranchCCPat<PatFrag condition, Instruction compare,
                       bits<8> predicate>
     : Pat<(brcond (condition i64:$lhs, i64:$rhs), bb:$target),

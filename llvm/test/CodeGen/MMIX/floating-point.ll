@@ -239,8 +239,7 @@ define i1 @unordered_or_not_equal(double %lhs, double %rhs) {
 ; Floating comparisons feed the existing integer Boolean branch path.
 ; CHECK-LABEL: branch_unordered:
 ; CHECK:       FUN [[UN:r[0-9]+]], r231, r232
-; CHECK:       CMPU [[UN]], [[UN]], 0
-; CHECK:       {{P?B}}NZ [[UN]],
+; CHECK-NEXT:  {{P?B}}NZ [[UN]],
 define i64 @branch_unordered(double %lhs, double %rhs) {
   %condition = fcmp uno double %lhs, %rhs
   br i1 %condition, label %true, label %false

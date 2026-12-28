@@ -139,7 +139,7 @@ false:
 ; A loop backedge selects the backward opcode only after block placement.
 ; CHECK-LABEL: backward_loop:
 ; CHECK:       [[LOOP:.LBB[0-9_]+]]:
-; CHECK:       CMPU [[CMP:r[0-9]+]],
+; CHECK:       SUBU [[CMP:r[0-9]+]],
 ; CHECK-NEXT:  BNZB [[CMP]], [[LOOP]]
 define i64 @backward_loop(i64 %count) {
 entry:
@@ -158,8 +158,7 @@ exit:
 ; A non-comparison i1 condition branches on nonzero after ABI legalization.
 ; CHECK-LABEL: branch_boolean:
 ; CHECK:       AND [[COND:r[0-9]+]], r231, 1
-; CHECK-NEXT:  CMPU [[CMP:r[0-9]+]], [[COND]], 0
-; CHECK-NEXT:  BZ [[CMP]],
+; CHECK-NEXT:  BZ [[COND]],
 define i64 @branch_boolean(i1 %condition) {
 entry:
   br i1 %condition, label %true, label %false
@@ -175,8 +174,8 @@ false:
 ; reviewed probability threshold and late direction-aware hint policy.
 ; CHECK-LABEL: branch_profile_hint:
 ; CHECK-NOT:   PB
-; CHECK:       CMPU [[CMP:r[0-9]+]], r231, 0
-; CHECK-NEXT:  BZ [[CMP]],
+; CHECK-NOT:   CMPU
+; CHECK:       BZ r231,
 define i64 @branch_profile_hint(i64 %value) {
 entry:
   %condition = icmp ne i64 %value, 0
@@ -216,3 +215,40 @@ default:
 }
 
 !0 = !{!"branch_weights", i32 1000, i32 1}
+
+; CHECK-LABEL: branch_zero:
+; CHECK-NOT:   CMP
+; CHECK:       BZ r231,
+define i64 @branch_zero(i64 %x) {
+  %c = icmp eq i64 %x, 0
+  br i1 %c, label %yes, label %no
+yes:
+  ret i64 5
+no:
+  ret i64 6
+}
+
+; CHECK-LABEL: branch_byte:
+; CHECK:       AND [[BYTE:r[0-9]+]], r231, 255
+; CHECK-NEXT:  BZ [[BYTE]],
+define i64 @branch_byte(i64 %x) {
+  %b = trunc i64 %x to i8
+  %c = icmp eq i8 %b, 0
+  br i1 %c, label %yes, label %no
+yes:
+  ret i64 5
+no:
+  ret i64 6
+}
+
+; CHECK-LABEL: branch_limit:
+; CHECK:       CMPU [[LIMIT:r[0-9]+]], r231, 17
+; CHECK-NEXT:  BNZ [[LIMIT]],
+define i64 @branch_limit(i64 %x) {
+  %c = icmp eq i64 %x, 17
+  br i1 %c, label %yes, label %no
+yes:
+  ret i64 5
+no:
+  ret i64 6
+}

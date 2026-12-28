@@ -5,8 +5,8 @@ declare i32 @llvm.cttz.i32(i32, i1 immarg)
 declare i64 @llvm.ctlz.i64(i64, i1 immarg)
 
 ; CHECK-LABEL: cttz64:
-; CHECK:       CMPU [[ISZERO:r[0-9]+]], r231, 0
-; CHECK:       BZ [[ISZERO]], [[ZERO:.LBB[0-9_]+]]
+; CHECK-NOT:   CMPU
+; CHECK:       BZ r231, [[ZERO:.LBB[0-9_]+]]
 ; CHECK:       SUBU [[LOWER:r[0-9]+]], r231, 1
 ; CHECK:       ANDN [[MASK:r[0-9]+]], [[LOWER]], r231
 ; CHECK:       SADD r231, [[MASK]], 0

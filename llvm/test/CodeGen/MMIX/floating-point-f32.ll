@@ -79,8 +79,7 @@ define i1 @ordered_greater_equal_f32(float %lhs, float %rhs) {
 ; binary64 SETCC representation.
 ; CHECK-LABEL: branch_unordered_f32:
 ; CHECK:       FUN [[UN:r[0-9]+]], {{r[0-9]+}}, {{r[0-9]+}}
-; CHECK:       CMPU [[UN]], [[UN]], 0
-; CHECK:       {{P?B}}NZ [[UN]],
+; CHECK-NEXT:  {{P?B}}NZ [[UN]],
 define i64 @branch_unordered_f32(float %lhs, float %rhs) {
   %condition = fcmp uno float %lhs, %rhs
   br i1 %condition, label %true, label %false
