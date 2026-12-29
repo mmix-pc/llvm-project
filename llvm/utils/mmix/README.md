@@ -159,6 +159,16 @@ Bootstrap and Generic/bare-metal builtins remain freestanding. Unchanged SDK
 updates keep the hosted resource archive instead of temporarily restoring the
 bootstrap archive and causing unnecessary links.
 
+The hosted Linux stage also installs `libclang_rt.profile.a` in the
+target resource directory. Use `-fprofile-instr-generate` or
+`-fprofile-generate` for both compilation and final linking. Clang includes
+the runtime automatically with the default libraries. Run the resulting
+program on MMIX Linux and transfer the raw profile files to the host.
+Use the SDK's `llvm-profdata merge` and the corresponding
+`-fprofile-instr-use=<file>` or `-fprofile-use=<file>` option for recompilation.
+Keep front-end and IR profiles separate. The SDK checks both kinds of
+instrumented links before publication and after relocation.
+
 ## Tools running on MMIX Linux
 
 Use the same checkout to cross-build LLVM tools, Clang and LLD for a target

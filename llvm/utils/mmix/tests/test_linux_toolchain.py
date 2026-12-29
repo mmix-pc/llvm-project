@@ -143,6 +143,45 @@ class SDKTest(unittest.TestCase):
         self.assertEqual((self.session.sdk / 'sysroots' / D.LINUX /
                           'usr/include/linux/example.h').read_bytes(), b'uapi\n')
 
+    def test_profile_runtime_only_in_hosted_stage(self):
+        build = D.Build(self.work, self.session.sdk, 1, self.session)
+        resource = self.session.sdk / 'lib/clang/test'
+        for name, triple in (('builtins-generic', D.GENERIC), ('builtins-linux', D.LINUX),
+                             ('builtins-hosted', D.LINUX)):
+            directory = self.work / name
+            hosted = name == 'builtins-hosted'
+            self.file(directory, 'lib/' + triple + '/libclang_rt.builtins.a')
+            with patch.object(build, 'configure') as configure, patch.object(build, 'build') as ninja, \
+                    patch.object(build, 'install') as install:
+                build.builtins(directory, triple, resource, hosted=hosted)
+            flags = configure.call_args.args
+            self.assertEqual('-DCOMPILER_RT_BUILD_PROFILE=ON' in flags, hosted)
+            self.assertEqual('-DCOMPILER_RT_BUILD_PROFILE=OFF' in flags, not hosted)
+            self.assertEqual('profile' in ninja.call_args.args, hosted)
+            self.assertEqual(any('clang_rt.profile-mmix' in c.args for c in install.call_args_list),
+                             hosted)
+
+    def test_profile_configuration_rechecks_changed_providers(self):
+        build = D.Build(self.work, self.session.sdk, 1, self.session)
+        directory = self.work / 'builtins-hosted'
+        for name in ('clang', 'ld.lld', 'llvm-ar', 'llvm-ranlib'):
+            self.file(build.tools, name)
+        self.file(directory, 'CMakeCache.txt')
+        bootstrap = self.file(self.work, 'builtins-linux/lib/' + D.LINUX + '/libclang_rt.builtins.a')
+        headers = {'pthread.h': {'sha256': 'initial'}}
+        self.session.data['components'].update({'static-libc:libc-headers': headers, 'linux-uapi': {}})
+        with patch.object(D, 'run') as run:
+            build.configure(directory, 'compiler-rt')
+            build.configure(directory, 'compiler-rt')
+            self.assertEqual(run.call_count, 1)
+            headers['pthread.h']['sha256'] = 'updated'
+            build.configure(directory, 'compiler-rt')
+            self.assertEqual(run.call_count, 2)
+            self.assertIn('-UCOMPILER_RT_TARGET_HAS_*', run.call_args.args)
+            bootstrap.write_bytes(b'new builtins')
+            build.configure(directory, 'compiler-rt')
+            self.assertEqual(run.call_count, 3)
+
     def test_completed_sdk_does_not_restore_bootstrap_archive(self):
         build = D.Build(self.work, self.session.sdk, 1, self.session)
         bootstrap = self.work / 'builtins-linux'

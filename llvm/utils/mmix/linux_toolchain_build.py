@@ -24,8 +24,9 @@ def hosted_builtin_options(sysroot):
              '-DCMAKE_CXX_FLAGS=-ffreestanding -fPIC',
              '-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON', '-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON',
              '-DCOMPILER_RT_BUILD_BUILTINS=ON', '-DCOMPILER_RT_INCLUDE_TESTS=OFF',
+             '-DCOMPILER_RT_BUILD_PROFILE=ON', '-DCOMPILER_RT_PROFILE_BAREMETAL=OFF',
              '-DCOMPILER_RT_BAREMETAL_BUILD=OFF', '-DCOMPILER_RT_MMIX_BUILD_HOSTED_BUILTINS=ON']
-    for name in ('CRT', 'SANITIZERS', 'GWP_ASAN', 'XRAY', 'LIBFUZZER', 'PROFILE',
+    for name in ('CRT', 'SANITIZERS', 'GWP_ASAN', 'XRAY', 'LIBFUZZER',
                  'PROFILE_ROCM', 'MEMPROF', 'CTX_PROFILE', 'ORC', 'STANDALONE_LIBATOMIC'):
         flags.append(f'-DCOMPILER_RT_BUILD_{name}=OFF')
     return flags

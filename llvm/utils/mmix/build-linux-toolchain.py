@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,14 @@ class Build(BuildBase):
                         # Only earlier stages may invalidate a consumer.
                         if self.provider_input(directory.name, path):
                             providers[str(path)] = state.record(path)
+            if directory.name == 'builtins-hosted':
+                # Header changes can invalidate cached profile feature checks
+                # even when the compiler and the sysroot path stay the same.
+                for owner in ('linux-uapi', 'static-libc:libc-headers'):
+                    headers = self.session.data['components'][owner]
+                    providers[owner] = hashlib.sha256(
+                        json.dumps(headers, sort_keys=True).encode()).hexdigest()
+                command.append('-UCOMPILER_RT_TARGET_HAS_*')
         current, required = self.session.configure(directory, command, tools, providers)
         if required:
             run(*command)
@@ -66,6 +75,8 @@ class Build(BuildBase):
 
     def provider_input(self, name, path):
         text = str(path)
+        if name == 'builtins-hosted':
+            return path == self.work / 'builtins-linux/lib' / LINUX / 'libclang_rt.builtins.a'
         if name.startswith('builtins') or name == 'static-libc':
             return False
         if name == 'static-cxx':
@@ -109,8 +120,9 @@ class Build(BuildBase):
             "-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON", "-DCOMPILER_RT_DEFAULT_TARGET_ONLY=ON"]
         if hosted:
             options = hosted_builtin_options(self.root)
-        options += [f"-DCOMPILER_RT_BUILD_{key}=OFF" for key in (
-            "SANITIZERS", "GWP_ASAN", "XRAY", "LIBFUZZER", "PROFILE", "MEMPROF", "CTX_PROFILE", "ORC")]
+        else:
+            options += [f"-DCOMPILER_RT_BUILD_{key}=OFF" for key in (
+                "SANITIZERS", "GWP_ASAN", "XRAY", "LIBFUZZER", "PROFILE", "MEMPROF", "CTX_PROFILE", "ORC")]
         self.configure(directory, "compiler-rt", *self.compilers(triple), *options,
                        f"-DLLVM_CONFIG_PATH={self.host}/bin/llvm-config",
                        "-DCOMPILER_RT_INCLUDE_TESTS=OFF")
@@ -119,6 +131,8 @@ class Build(BuildBase):
         if not generic and not hosted:
             targets.append("mmix-crt")
             components += ["clang_rt.crtbegin-mmix", "clang_rt.crtend-mmix"]
+        if hosted:
+            targets.append("profile")
         self.build(directory, *targets)
         if not generic and not hosted and self.session:
             archive = directory / 'lib' / LINUX / 'libclang_rt.builtins.a'
@@ -135,6 +149,8 @@ class Build(BuildBase):
             self.session.save()
         self.install(directory, resource, *components,
                      owner_stage='builtins-linux' if hosted else None)
+        if hosted:
+            self.install(directory, resource, "clang_rt.profile-mmix")
         if hosted and self.session:
             self.session.data['hosted_builtins_ready'] = True
             self.session.save()
@@ -203,6 +219,28 @@ class Build(BuildBase):
             f"etc/clang/{LINUX}-unknown.cfg": f"@{LINUX}.cfg\n".encode()})
 
 
+def smoke_profile(prefix, work, resource):
+    tools = prefix / "bin"
+    run(tools / "llvm-profdata", "--version")
+    archive = resource / "lib" / LINUX / "libclang_rt.profile.a"
+    members = output(tools / "llvm-ar", "t", archive).splitlines()
+    objects = json.loads(output(tools / "llvm-readobj", "--elf-output-style=JSON",
+                                "--file-headers", archive))
+    if (not members or len(objects) != len(members) or
+            any(obj["FileSummary"]["Format"] != "elf64-mmix" or
+                obj["ElfHeader"]["Ident"]["DataEncoding"]["Value"] != 2 for obj in objects)):
+        raise ValueError("unexpected MMIX Linux profile archive")
+    source = work / "profile.c"
+    source.write_text("int main(void) { return 0; }\n")
+    for mode, flag in (("-static", "-fprofile-instr-generate"), ("-pie", "-fprofile-generate")):
+        image = work / "profile.elf"
+        run(tools / "clang", "-O2", mode, flag, "-Wl,--gc-sections", source, "-o", image)
+        symbols = output(tools / "llvm-nm", "--defined-only", image)
+        for symbol in ("__llvm_profile_runtime", "__llvm_profile_initialize", "__llvm_profile_write_file"):
+            if not any(line.endswith(" " + symbol) for line in symbols.splitlines()):
+                raise ValueError(f"missing {symbol} in {mode} profile link")
+
+
 def smoke(prefix, work):
     for driver in ("clang", "clang++"):
         for triple in (LINUX, LINUX + "-unknown"):
@@ -261,6 +299,7 @@ def smoke(prefix, work):
                        "U entry(U n,U d) { return __udivti3(n,d); }\n")
     clang = prefix / "bin/clang"
     resource = Path(output(clang, "-print-resource-dir"))
+    smoke_profile(prefix, work, resource)
     run(clang, "--target=" + GENERIC, "-ffreestanding", "-c", generic, "-o", work / "generic.o")
     run(prefix / "bin/ld.lld", "-m", "elf64mmix", "-e", "entry", work / "generic.o",
         resource / "lib" / GENERIC / "libclang_rt.builtins.a", "-o", work / "generic.elf")
@@ -325,6 +364,7 @@ def plan(work, linux, prefix, mode, replace):
                               'install': 'reconcile owned paths; preserve unchanged timestamps'}
                              for name in stages],
                   'validation': ['static/dynamic C/C++ O2 and LTO links',
+                                 'Linux profile archive and instrumented links',
                                  'Generic resource isolation', 'default target',
                                  'LLDB startup', 'relocated candidate links'],
                   'reason': 'Ninja resolves source dependencies; actual tool/provider changes invalidate consumers'}
