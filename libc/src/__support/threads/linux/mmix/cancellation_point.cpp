@@ -598,7 +598,9 @@ long cancellation_syscall(unsigned long number, long a1, long a2, long a3,
   if (control && control->unwind_root.active &&
       control->cancellation.enabled() &&
       !control->cancellation.asynchronous() &&
-      !control->cancellation.terminal() && !control->fork_recovery.is_child() &&
+      !control->cancellation.terminal() &&
+      control->fork_recovery.allows_root_cancellation(
+          control->cancellation_identity != 0) &&
       !control->loader_cancellation_blocked() &&
       !control->cancellation_suppression.load(cpp::MemoryOrder::ACQUIRE) &&
       !control->cancellation_transfer.load(cpp::MemoryOrder::ACQUIRE)) {

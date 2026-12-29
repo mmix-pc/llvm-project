@@ -108,6 +108,14 @@ extern "C" bool acquire(ThreadControl *c) {
 using namespace lifetime_test;
 using namespace lifetime_test::mmix;
 
+using Recovery = internal::ForkRecovery;
+static_assert(Recovery().allows_root_cancellation(true));
+static_assert(!Recovery::child().allows_root_cancellation(true));
+static_assert(!Recovery::child(true, false).allows_root_cancellation(true));
+static_assert(!Recovery::child(false, true).allows_root_cancellation(true));
+static_assert(!Recovery::child(true, true).allows_root_cancellation(false));
+static_assert(Recovery::child(true, true).allows_root_cancellation(true));
+
 static unsigned wakes, waits;
 static long event_address;
 static void require(bool value) { if (!value) __builtin_trap(); }

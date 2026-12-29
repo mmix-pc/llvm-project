@@ -30,6 +30,12 @@ public:
                             : State::ExecOnly);
   }
   constexpr bool is_child() const { return state != State::Original; }
+  // A quiescent child can use the root leaf only after fork recovery
+  // has installed its own cancellation identity.
+  constexpr bool allows_root_cancellation(bool has_identity) const {
+    return state == State::Original ||
+           (state == State::QuiescentChild && has_identity);
+  }
   constexpr bool allows_fork() const { return state != State::ExecOnly; }
   constexpr bool allows_thread_creation() const {
     return state != State::ExecOnly;
