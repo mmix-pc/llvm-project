@@ -24,6 +24,9 @@
 #include "thread_finish.h"
 #include "thread_join.h"
 #include <asm/rstack.h>
+#ifdef MMIX_SYSCALL_GUARD
+#include "src/__support/OSUtil/linux/auxv.h"
+#endif
 #include <asm/sigcontext.h>
 #include <asm/ioctls.h>
 #include <asm/unistd.h>
@@ -47,7 +50,8 @@ extern "C" {
 long __llvm_libc_mmix_cancel_leaf(unsigned long, long, long, long, long, long,
                                   long, void *);
 long __llvm_libc_mmix_cancel_root_leaf(unsigned long, long, long, long, long,
-                                     long, long, void *);
+                                     long, long, void *, unsigned long,
+                                     unsigned long);
 void __llvm_libc_mmix_cancel_root_entry();
 void __llvm_libc_mmix_cancel_root_after();
 void __llvm_libc_mmix_cancel_root_return();
@@ -62,6 +66,9 @@ namespace {
 cpp::Atomic<uint64_t> identities{1};
 long process_id = 0;
 bool initialized = false;
+#ifdef MMIX_SYSCALL_GUARD
+bool guarded_io = false;
+#endif
 enum class StartupIO : uint64_t { Uninitialized, Allowed, Revoked };
 cpp::Atomic<StartupIO> startup_io{StartupIO::Uninitialized};
 
@@ -279,6 +286,13 @@ void notification(int signal, siginfo_t *info, void *context) {
   uintptr_t pc = saved.sc_regs.pc;
   if (pc >= reinterpret_cast<uintptr_t>(&__llvm_libc_mmix_cancel_root_entry) &&
       pc < reinterpret_cast<uintptr_t>(&__llvm_libc_mmix_cancel_root_after)) {
+#ifdef MMIX_SYSCALL_GUARD
+    // A notification can precede the trap's chain check. On a signal
+    // chain leave the request pending for the descriptor path.
+    if ((saved.sc_regs.regs[237] & MMIX_SYSCALL_GUARD) &&
+        saved.sc_chain_id != control->unwind_root.chain)
+      return;
+#endif
     uintptr_t tp;
     asm volatile("OR %0, r230, 0" : "=r"(tp));
     if (!control->unwind_root.active ||
@@ -362,6 +376,11 @@ void initialize_cancellation_process(StartupSignalActions actions) {
   if (initialized || !current_control ||
       !current_control->retains_resources_until_process_exit())
     __builtin_trap();
+#ifdef MMIX_SYSCALL_GUARD
+  // Both startup paths have installed the exec vector before this point.
+  auto capabilities = auxv::get(AT_HWCAP2);
+  guarded_io = capabilities && (*capabilities & MMIX_HWCAP2_GUARDED_SYSCALL);
+#endif
   process_id = syscall_impl(SYS_getpid);
   if (process_id <= 0)
     __builtin_trap();
@@ -587,8 +606,9 @@ long cancellation_syscall(unsigned long number, long a1, long a2, long a3,
                           long a4, long a5, long a6) {
   // Before a peer or caught action can run, only this thread can request its
   // own cancellation. A pending enabled request still uses the marked leaf.
-  if ((number == SYS_read || number == SYS_write || number == SYS_openat ||
-       number == SYS_close) &&
+  const bool simple_io = number == SYS_read || number == SYS_write ||
+                         number == SYS_openat || number == SYS_close;
+  if (simple_io &&
       startup_io.load(cpp::MemoryOrder::ACQUIRE) == StartupIO::Allowed) {
     auto *control = current_control;
     if (control && !control->fork_recovery.is_child() &&
@@ -605,48 +625,62 @@ long cancellation_syscall(unsigned long number, long a1, long a2, long a3,
       !control->loader_cancellation_blocked() &&
       !control->cancellation_suppression.load(cpp::MemoryOrder::ACQUIRE) &&
       !control->cancellation_transfer.load(cpp::MemoryOrder::ACQUIRE)) {
-    mmix_rstack_query query{};
-    if (syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&query)))
-      __builtin_trap();
-    // Signal handlers (including custom restorers) retain the descriptor path.
-    // Do not silently unmask a privately blocked cancellation notification.
-    if (query.chain_id == control->unwind_root.chain &&
-        !(query.sigmask & CANCEL_MASK)) {
-      long result = __llvm_libc_mmix_cancel_root_leaf(
-          number, a1, a2, a3, a4, a5, a6, &control->cancellation);
-      if (result != -4096 && (result != -EINTR || number == SYS_close))
-        return result;
-      uint64_t mask = mask_all();
-      uint64_t transferred =
-          control->cancellation_transfer.exchange(0, cpp::MemoryOrder::ACQ_REL);
-      if (transferred) {
-        if (transferred != 1 ||
-            control->cancellation_suppression.fetch_sub(
-                1, cpp::MemoryOrder::ACQ_REL) != 1)
-          __builtin_trap();
-        mask = root_return.mask;
-        libc_errno = root_return.saved_errno;
-      }
-      if (control->fork_recovery.is_child() &&
-          !control->fork_recovery.allows_fork() && !control->unwind_root.active) {
-        if (result == -4096 || control->cancellation_identity)
-          __builtin_trap();
-        restore_mask(mask);
-        return result;
-      }
-      bool claimed;
-      {
-        ThreadRegistryLock lock(thread_registry);
-        claimed = lock.begin_cleanup(*control, true);
-      }
-      if (claimed)
-        unwind_after_cleanup_claim(reinterpret_cast<void *>(-1L),
-                                   mask | CANCEL_MASK);
-      if (result == -4096)
+    long result;
+#ifdef MMIX_SYSCALL_GUARD
+    if (guarded_io && simple_io) {
+      // The kernel checks r239 and r240 before dispatch. A miss
+      // guarantees no I/O. Never retry a dispatched operation, even close.
+      result = __llvm_libc_mmix_cancel_root_leaf(
+          number | MMIX_SYSCALL_GUARD, a1, a2, a3, a4, a5, a6,
+          &control->cancellation, control->unwind_root.chain, CANCEL_MASK);
+      if (result == -MMIX_SYSCALL_GUARD_MISS)
+        return cancellation_syscall_impl(false, number, a1, a2, a3, a4, a5, a6);
+    } else
+#endif
+    {
+      mmix_rstack_query query{};
+      if (syscall_impl(__NR_mmix_rstack_query, reinterpret_cast<long>(&query)))
+        __builtin_trap();
+      // Keep signal handlers and privately blocked notifications on the
+      // descriptor path, including when the kernel lacks guarded I/O.
+      if (query.chain_id != control->unwind_root.chain ||
+          (query.sigmask & CANCEL_MASK))
+        return cancellation_syscall_impl(false, number, a1, a2, a3, a4, a5, a6);
+      result = __llvm_libc_mmix_cancel_root_leaf(
+          number, a1, a2, a3, a4, a5, a6, &control->cancellation, 0, 0);
+    }
+    if (result != -4096 && (result != -EINTR || number == SYS_close))
+      return result;
+    uint64_t mask = mask_all();
+    uint64_t transferred =
+        control->cancellation_transfer.exchange(0, cpp::MemoryOrder::ACQ_REL);
+    if (transferred) {
+      if (transferred != 1 ||
+          control->cancellation_suppression.fetch_sub(
+              1, cpp::MemoryOrder::ACQ_REL) != 1)
+        __builtin_trap();
+      mask = root_return.mask;
+      libc_errno = root_return.saved_errno;
+    }
+    if (control->fork_recovery.is_child() &&
+        !control->fork_recovery.allows_fork() && !control->unwind_root.active) {
+      if (result == -4096 || control->cancellation_identity)
         __builtin_trap();
       restore_mask(mask);
       return result;
     }
+    bool claimed;
+    {
+      ThreadRegistryLock lock(thread_registry);
+      claimed = lock.begin_cleanup(*control, true);
+    }
+    if (claimed)
+      unwind_after_cleanup_claim(reinterpret_cast<void *>(-1L),
+                                 mask | CANCEL_MASK);
+    if (result == -4096)
+      __builtin_trap();
+    restore_mask(mask);
+    return result;
   }
   return cancellation_syscall_impl(false, number, a1, a2, a3, a4, a5, a6);
 }
