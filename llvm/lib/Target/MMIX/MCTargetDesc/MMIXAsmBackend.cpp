@@ -105,6 +105,8 @@ public:
       return static_cast<MCFixupKind>(MMIX::fixup_mmix_geta);
 
     const unsigned Type = StringSwitch<unsigned>(Name)
+                              .Case("BFD_RELOC_NONE", ELF::R_MMIX_NONE)
+                              .Case("R_MMIX_NONE", ELF::R_MMIX_NONE)
                               .Case("R_MMIX_GETA_1", ELF::R_MMIX_GETA_1)
                               .Case("R_MMIX_GETA_2", ELF::R_MMIX_GETA_2)
                               .Case("R_MMIX_GETA_3", ELF::R_MMIX_GETA_3)
@@ -179,6 +181,11 @@ public:
     if (mc::isRelocRelocation(Fixup.getKind())) {
       const unsigned Type = Fixup.getKind() - FirstLiteralRelocationKind;
       switch (Type) {
+      case ELF::R_MMIX_NONE:
+        // Call-graph edges need both symbol references even for local
+        // endpoints. Leave the weight at the relocation site untouched.
+        addRelocation(F, Fixup, Target, 0);
+        return;
       case ELF::R_MMIX_GETA:
         getContext().reportError(
             Fixup.getLoc(),
