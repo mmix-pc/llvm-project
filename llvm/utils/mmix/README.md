@@ -169,6 +169,50 @@ Use the SDK's `llvm-profdata merge` and the corresponding
 Keep front-end and IR profiles separate. The SDK checks both kinds of
 instrumented links before publication and after relocation.
 
+## Profile-guided optimization on MMIX Linux
+
+Use the same SDK for training, host-side merging and recompilation. For
+example, build a PIE from your own `app.c` on the host. Set `SDK` to the
+absolute path of the installation, including after moving it.
+
+```sh
+"$SDK/bin/clang" -O2 -pthread -fPIE -pie -fprofile-instr-generate \
+  app.c -Wl,--threads=1,--gc-sections -o train
+```
+
+Copy `train` to MMIX Linux with the matching loader and shared libraries.
+Run it to normal exit in a new writable directory with representative
+inputs. Check the application result and the file. A failed write can
+leave the application exit status unchanged.
+
+```sh
+LLVM_PROFILE_FILE=app.profraw ./train
+test -s app.profraw
+```
+
+Transfer the raw file unchanged to the host. Check the instrumentation
+level, function names and counts before using the index. Keep the source
+names, contents and code generation options unchanged.
+
+```sh
+"$SDK/bin/llvm-profdata" merge --failure-mode=any app.profraw -o app.profdata
+"$SDK/bin/llvm-profdata" show --all-functions --counts app.profdata
+"$SDK/bin/clang" -O2 -pthread -fPIE -pie -fprofile-instr-use=app.profdata \
+  app.c -Wl,--threads=1,--gc-sections -o optimized
+```
+
+Run `optimized` on MMIX Linux with both training and independent inputs.
+For IR instrumentation, replace the two flags with `-fprofile-generate`
+and `-fprofile-use=app.profdata` and start with fresh files. Keep each
+mode and build separate even if the merge tool accepts mixed inputs.
+
+For a static program use `-fno-pic -static` in place of `-fPIE -pie`.
+For a shared library use `-fPIC -shared`. Use `-fprofile-update=atomic`
+when training threaded code. Give separate processes distinct files with
+`%p`. Include `%m` for multiple instrumented images in one process, for
+example `LLVM_PROFILE_FILE='run-%p-%m.profraw'`. Merge only compatible
+inputs and count each raw file once.
+
 ## Tools running on MMIX Linux
 
 Use the same checkout to cross-build LLVM tools, Clang and LLD for a target
