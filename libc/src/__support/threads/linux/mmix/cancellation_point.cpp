@@ -587,7 +587,8 @@ long cancellation_syscall(unsigned long number, long a1, long a2, long a3,
                           long a4, long a5, long a6) {
   // Before a peer or caught action can run, only this thread can request its
   // own cancellation. A pending enabled request still uses the marked leaf.
-  if ((number == SYS_read || number == SYS_write) &&
+  if ((number == SYS_read || number == SYS_write || number == SYS_openat ||
+       number == SYS_close) &&
       startup_io.load(cpp::MemoryOrder::ACQUIRE) == StartupIO::Allowed) {
     auto *control = current_control;
     if (control && !control->fork_recovery.is_child() &&
