@@ -19,12 +19,29 @@
 // RUN: %clang -static --target=mmix-unknown-linux -ffreestanding -O2 -c %s -o %t.o
 // RUN: llvm-readobj -r %t.o | FileCheck %s --check-prefix=OBJ
 
+// Only a final static link can specialize PIC TLS without an explicit model.
+// RUN: %clang --target=mmix-unknown-linux -nostdlib -static -fPIC -### %s 2>&1 | FileCheck %s --check-prefix=FINAL
+// RUN: %clang --target=mmix-unknown-linux -nostdlib -static -fPIC -ftls-model=global-dynamic -### %s 2>&1 | FileCheck %s --check-prefix=GD
+// RUN: %clang --target=mmix-unknown-linux -static -fPIC -c -### %s 2>&1 | FileCheck %s --check-prefix=REUSE
+// RUN: %clang --target=mmix-unknown-linux -static -fPIC -S -### %s 2>&1 | FileCheck %s --check-prefix=REUSE
+// RUN: %clang --target=mmix-unknown-linux -nostdlib -static -fPIC -r -### %s 2>&1 | FileCheck %s --check-prefix=REUSE
+// RUN: %clang --target=mmix-unknown-linux -nostdlib -shared -fPIC -### %s 2>&1 | FileCheck %s --check-prefix=REUSE
+// RUN: %clang --target=mmix-unknown-linux -nostdlib -pie -fPIC -### %s 2>&1 | FileCheck %s --check-prefix=REUSE
+
+// FINAL: "-cc1"
+// FINAL-SAME: "-mrelocation-model" "pic"
+// FINAL-SAME: "-ftls-model=local-exec"
+// REUSE: "-cc1"
+// REUSE-SAME: "-mrelocation-model" "pic"
+// REUSE-NOT: "-ftls-model=local-exec"
 // DEFAULT: "-cc1"
 // DEFAULT-SAME: "-ftls-model=local-exec"
 // DEFAULT-NOT: "-femulated-tls"
 // GENERIC: "-cc1"
 // GENERIC-NOT: "-ftls-model=local-exec"
+// GD-NOT: "-ftls-model=local-exec"
 // GD: "-ftls-model=global-dynamic"
+// GD-NOT: "-ftls-model=local-exec"
 // IE: "-ftls-model=initial-exec"
 // LD: "-ftls-model=local-dynamic"
 // EMULATED: error: unsupported option '-femulated-tls'

@@ -437,8 +437,16 @@ MMIXLinuxToolChain::GetUnwindLibType(const ArgList &Args) const {
 void MMIXLinuxToolChain::addClangTargetOptions(
     const ArgList &Args, ArgStringList &CC1Args, BoundArch,
     Action::OffloadKind) const {
+  // A static executable owns its TLS even if the source needs PIC for
+  // ordinary addresses. Keep separately emitted PIC objects reusable in DSOs.
+  bool StaticLink =
+      Args.hasArgNoClaim(options::OPT_static) &&
+      !Args.hasArgNoClaim(options::OPT_c, options::OPT_S, options::OPT_r,
+                          options::OPT_emit_llvm) &&
+      !requestsDynamicLink(Args);
   if (!Args.hasArg(options::OPT_ftlsmodel_EQ) &&
-      std::get<0>(tools::ParsePICArgs(*this, Args)) == llvm::Reloc::Static)
+      (StaticLink ||
+       std::get<0>(tools::ParsePICArgs(*this, Args)) == llvm::Reloc::Static))
     CC1Args.push_back("-ftls-model=local-exec");
   if (ThreadedCXX || SharedC) {
     // C callbacks may be traversed by forced C++ cleanup, including under LTO.
