@@ -1,4 +1,4 @@
-// MMIX has no profile, coverage, or general unwind runtime contract. The
+// Generic MMIX has no profile, coverage, or general unwind runtime contract. The
 // Driver must reject enabling those producers before an object is created.
 
 // RUN: not %clang --target=mmix-unknown-unknown -ffreestanding \

@@ -17,6 +17,7 @@
 #include "clang/Driver/Types.h"
 #include "clang/Options/Options.h"
 #include "llvm/Option/ArgList.h"
+#include "llvm/ProfileData/InstrProf.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
@@ -250,6 +251,19 @@ public:
     tools::AddLinkerInputs(TC, Inputs, Args, CmdArgs, JA);
     if (DefaultLibs) {
       CmdArgs.push_back("--start-group");
+      // The counters alone do not reference the file writer. Keep the
+      // initializer in each instrumented image, even with --gc-sections.
+      if ((Args.hasFlag(options::OPT_fprofile_instr_generate,
+                        options::OPT_fprofile_instr_generate_EQ,
+                        options::OPT_fno_profile_instr_generate, false) ||
+           Args.hasFlag(options::OPT_fprofile_generate,
+                        options::OPT_fprofile_generate_EQ,
+                        options::OPT_fno_profile_generate, false)) &&
+          TC.needsProfileRT(Args)) {
+        CmdArgs.push_back(Args.MakeArgString(
+            Twine("-u", llvm::getInstrProfRuntimeHookVarName())));
+        TC.addProfileRTLibs(Args, CmdArgs);
+      }
       if (Dynamic) {
         if (TC.ShouldLinkCXXStdlib(Args))
           for (StringRef Name : {"libc++.so", "libc++abi.so", "libunwind.so"})
