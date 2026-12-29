@@ -19,6 +19,7 @@
 #include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallString.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringExtras.h"
 #include "llvm/BinaryFormat/ELF.h"
 #include "llvm/Support/Endian.h"
 #include <atomic>
@@ -369,6 +370,8 @@ private:
   DenseMap<const Symbol *, uint16_t> registerSymbols;
   DenseSet<const InputSection *> registerContentSections;
 
+  DenseMap<const InputSection *, DenseSet<uint64_t>> tlsCalls;
+  void relaxTlsCalls(InputSection &sec, uint8_t *buf) const;
   void collectRegisterModel();
   void updateRegisterModel() const;
   bool orderLinkerAllocatedRegisterContents() const;
@@ -498,6 +501,20 @@ MMIX::MMIX(Ctx &ctx) : TargetInfo(ctx) {
       validateSharedInput(*file);
   }
 
+  if (isLinux() && !isDynamicOutput() && !ctx.arg.relocatable &&
+      !ctx.arg.emitRelocs && ctx.arg.relax)
+    for (ELFFileBase *file : ctx.objectFiles)
+      for (Symbol *sym : file->getLocalSymbols()) {
+        auto *d = dyn_cast_or_null<Defined>(sym);
+        if (!d || d->type != STT_NOTYPE || d->size)
+          continue;
+        StringRef name = d->getName();
+        if (!name.consume_front(".mmix.tls.call.") || name.empty() ||
+            !llvm::all_of(name, llvm::isDigit))
+          continue;
+        if (auto *sec = dyn_cast_or_null<InputSection>(d->section))
+          tlsCalls[sec].insert(d->value);
+      }
   collectRegisterModel();
 }
 
@@ -1600,6 +1617,80 @@ bool MMIX::relaxOnce(int) const {
   return changed;
 }
 
+// The marker promises a single entry and no live intermediate values. Still
+// require the complete static descriptor / resolver pair with the canonical
+// allocated registers. Leave the literals, GOT and all code addresses intact.
+void MMIX::relaxTlsCalls(InputSection &sec, uint8_t *buf) const {
+  auto markers = tlsCalls.find(&sec);
+  if (markers == tlsCalls.end())
+    return;
+  ArrayRef<Relocation> rels = sec.relocs();
+  if (rels.size() < 2 || !(sec.flags & SHF_EXECINSTR) ||
+      !llvm::is_sorted(rels, [](const Relocation &a, const Relocation &b) {
+        return a.offset < b.offset;
+      }))
+    return;
+  uint64_t prevEnd = 0;
+  for (size_t i = 0; i + 1 < rels.size(); ++i) {
+    const Relocation &tls = rels[i], &got = rels[i + 1];
+    uint64_t off = tls.offset;
+    bool ld = tls.type == R_MMIX_TLSLD_PC64;
+    auto seq = getRelaxationSequence(tls.type);
+    uint64_t startLimit = prevEnd;
+    unsigned width = seq ? seq->size : getRelocationFieldSize(tls.type);
+    prevEnd = std::max(prevEnd, off + (width ? width : 8));
+    if ((!ld && tls.type != R_MMIX_TLSGD_PC64) || tls.addend ||
+        got.type != R_MMIX_GOT_PC64 || got.addend || got.offset != off + 24 ||
+        !tls.sym->isDefined() || tls.sym->isPreemptible || off < 8 ||
+        off > sec.content().size() || sec.content().size() - off < 44 ||
+        (i + 2 < rels.size() && rels[i + 2].offset < off + 44))
+      continue;
+    auto *resolver = dyn_cast<Defined>(got.sym);
+    if (!resolver || !resolver->isFunc() || resolver->isLocal() ||
+        resolver->isWeak() || resolver->getName() != "__tls_get_addr" ||
+        !resolver->section || !(resolver->section->flags & SHF_EXECINSTR))
+      continue;
+    // GETA and JMP precede the aligned descriptor literal, with zero or
+    // one tetra of padding. The second literal always needs no padding.
+    uint64_t start = off - 8;
+    if (!markers->second.contains(start)) {
+      if (off < 12 || !markers->second.contains(off - 12))
+        continue;
+      start = off - 12;
+    }
+    if (start < startLimit || (sec.getVA(start) & 3))
+      continue;
+    uint8_t *p = buf + off;
+    unsigned delta = (off - start) / 4;
+    if (read32be(buf + start) != (0xf4fa0000 | delta) || // GETA r250
+        read32be(buf + start + 4) != (0xf0000001 + delta) ||
+        (delta == 3 && read32be(p - 4) != 0) ||
+        read32be(p + 8) != 0x8ff9fa00 ||  // LDOU r249,r250,0
+        read32be(p + 12) != 0x22e7faf9 || // ADDU r231,r250,r249
+        read32be(p + 16) != 0xf4fa0002 || // GETA r250
+        read32be(p + 20) != 0xf0000003 || // JMP over GOT literal
+        read32be(p + 32) != 0x8ff9fa00 || // LDOU r249,r250,0
+        read32be(p + 36) != 0x8efafaf9 || // LDOU r250,r250,r249
+        read32be(p + 40) != 0xbf1ffa00)   // PUSHGO r31,r250,0
+      continue;
+
+    // LD returns the module base. Its separate DTPOFF addition stays live.
+    uint64_t value = getMMIXTlsTpOffset(ctx, tls, sec);
+    if (ld)
+      value -= tls.sym->getVA(ctx);
+    if (isUInt<8>(value)) {
+      write32be(buf + start, 0x23e7e600 | value); // ADDU r231,r230,imm
+      write32be(buf + start + 4, 0xf0000000 | (delta + 10));
+    } else if (isUInt<32>(value)) {
+      // Keep the first jump over the literal.
+      write32be(buf + start, 0xe3e70000 | (value & 0xffff)); // SETL
+      write32be(p + 8, 0xe6e70000 | (value >> 16));          // INCML
+      write32be(p + 12, 0x22e7e6e7); // ADDU r231,r230,r231
+      write32be(p + 16, 0xf0000007); // JMP past PUSHGO
+    }
+  }
+}
+
 void MMIX::relocateAlloc(InputSection &sec, uint8_t *buf) const {
   if (isLinux()) {
     for (const Relocation &rel : sec.relocs()) {
@@ -1654,6 +1745,8 @@ void MMIX::relocateAlloc(InputSection &sec, uint8_t *buf) const {
     }
   }
   TargetInfo::relocateAlloc(sec, buf);
+  if (!tlsCalls.empty())
+    relaxTlsCalls(sec, buf);
 }
 
 void MMIX::finalizeRelax(int passes) const {
