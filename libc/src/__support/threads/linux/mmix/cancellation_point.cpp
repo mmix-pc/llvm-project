@@ -627,7 +627,12 @@ long cancellation_syscall(unsigned long number, long a1, long a2, long a3,
       !control->cancellation_transfer.load(cpp::MemoryOrder::ACQUIRE)) {
     long result;
 #ifdef MMIX_SYSCALL_GUARD
-    if (guarded_io && simple_io) {
+    // These calls retain the marked cancellation window even during startup.
+    const bool socket_io = number == SYS_connect || number == SYS_sendto ||
+                           number == SYS_sendmsg || number == SYS_recvfrom ||
+                           number == SYS_recvmsg;
+    const bool epoll = number == SYS_epoll_pwait || number == SYS_epoll_pwait2;
+    if (guarded_io && (simple_io || socket_io || epoll)) {
       // The kernel checks r239 and r240 before dispatch. A miss
       // guarantees no I/O. Never retry a dispatched operation, even close.
       result = __llvm_libc_mmix_cancel_root_leaf(
