@@ -107,7 +107,28 @@ Error validateSymbolicInitializerStorage(const Module &M) {
   return Error::success();
 }
 
+// Mark only compiler-owned, straight-line resolver sequences. The linker
+// checks the register assignments, instruction encodings and relocations.
+// Never infer permission to skip an arbitrary indirect call from bytes alone.
+bool isTLSResolverSequence(const MachineInstr &MI) {
+  if (MI.getPostInstrSymbol())
+    return false;
+  auto I = MI.getIterator();
+  for (unsigned Opc : {MMIX::LDOUI, MMIX::ADDU, MMIX::GOT_LITERAL, MMIX::LDOUI,
+                       MMIX::LDOU, MMIX::PseudoPUSHGO}) {
+    if (++I == MI.getParent()->instr_end() || I->getOpcode() != Opc ||
+        I->getPreInstrSymbol() || I->getPostInstrSymbol())
+      return false;
+    if (Opc == MMIX::GOT_LITERAL &&
+        (!I->getOperand(1).isSymbol() ||
+         StringRef(I->getOperand(1).getSymbolName()) != "__tls_get_addr"))
+      return false;
+  }
+  return true;
+}
+
 class MMIXAsmPrinter final : public AsmPrinter {
+  unsigned TLSCallID = 0;
   MMIXALAsmStreamer *MMIXALStreamer;
   MMIXEmissionMode EmissionMode;
   const Function *MMIXALRawEntry = nullptr;
@@ -333,6 +354,13 @@ public:
       MCSymbol *Literal = OutContext.createTempSymbol("pic_literal");
       MCSymbol *End = OutContext.createTempSymbol("pic_end");
       const MCExpr *Base = MCSymbolRefExpr::create(Literal, OutContext);
+      if ((LiteralSpecifier == MMIXII::S_TLSGD_PC64 ||
+           LiteralSpecifier == MMIXII::S_TLSLD_PC64) &&
+          isTLSResolverSequence(*MI)) {
+        auto *Marker = OutContext.createLocalSymbol(
+            (Twine(".mmix.tls.call.") + Twine(TLSCallID++)).str());
+        OutStreamer->emitLabel(Marker);
+      }
       emitCheckedMCInstruction(MCInstBuilder(MMIX::GETA)
                                    .addReg(MI->getOperand(0).getReg())
                                    .addExpr(Base));

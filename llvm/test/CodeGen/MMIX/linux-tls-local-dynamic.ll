@@ -1,6 +1,7 @@
 ; RUN: llc -mtriple=mmix-unknown-linux -relocation-model=pic -O0 -verify-machineinstrs %s -o - | FileCheck %s
 ; RUN: llc -mtriple=mmix-unknown-linux -relocation-model=pic -O2 -verify-machineinstrs %s -o %t.s
 ; RUN: FileCheck %s < %t.s
+; RUN: FileCheck %s --check-prefix=MARK < %t.s
 ; RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t.s -o %t.asm.o
 ; RUN: llvm-readobj -r %t.asm.o | FileCheck %s --check-prefix=REL
 ; RUN: llc -mtriple=mmix-unknown-linux -relocation-model=pic -O0 -verify-machineinstrs -filetype=obj %s -o %t.o0.o
@@ -13,6 +14,12 @@
 
 ; The resolver yields the module base; a separate literal holds the symbol's
 ; module-local offset, never a PC-relative address or a second GOT descriptor.
+; MARK-LABEL: address:
+; MARK: .mmix.tls.call.0:
+; MARK-NEXT: GETA
+; MARK-LABEL: offset:
+; MARK: .mmix.tls.call.1:
+; MARK-NEXT: GETA
 ; CHECK-LABEL: address:
 ; CHECK: .mmix_tlsld_pc64 first
 ; CHECK: .mmix_got_pc64 __tls_get_addr
