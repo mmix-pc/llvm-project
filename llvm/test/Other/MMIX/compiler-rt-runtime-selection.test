@@ -11,6 +11,15 @@
 # RUN:   -DCOMPILER_RT_BUILD_XRAY=ON -P %s 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=XRAY
 
+# RUN: cmake -DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_PROFILE=ON \
+# RUN:   -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_C_COMPILER_TARGET=mmix-unknown-linux -P %s
+# RUN: not cmake -DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_PROFILE=ON \
+# RUN:   -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_C_COMPILER_TARGET=mmix-unknown-linux \
+# RUN:   -DCOMPILER_RT_BAREMETAL_BUILD=ON -P %s 2>&1 | FileCheck %s --check-prefix=PROFILE
+# RUN: not cmake -DCOMPILER_RT_BUILD_BUILTINS=ON -DCOMPILER_RT_BUILD_PROFILE=ON \
+# RUN:   -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_C_COMPILER_TARGET=mmix-unknown-unknown \
+# RUN:   -P %s 2>&1 | FileCheck %s --check-prefix=PROFILE
+
 # NO-BUILTINS: The MMIX compiler-rt configuration requires builtins
 # SANITIZER: COMPILER_RT_BUILD_SANITIZERS is not supported by the MMIX compiler-rt
 # PROFILE: COMPILER_RT_BUILD_PROFILE is not supported by the MMIX compiler-rt
