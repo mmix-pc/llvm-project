@@ -200,6 +200,49 @@ extern "C" int main() {
   VersionFixture repeated(true);
   repeated.put(0xd04, 2, 0x8002);
   CHECK(open(repeated, 0) == DynamicError::Version);
+  // Exercise the validated GNU chain with and without a SysV table.
+  const bool formats[] = {false, true};
+  for (bool both : formats) {
+    VersionFixture gnu(true);
+    gnu.put(gnu.at(both ? DT_CHECKSUM : DT_HASH), 8, DT_GNU_HASH);
+    gnu.set(DT_GNU_HASH, 0xa00);
+    gnu.put(0xa1c, 4, 0x0b887388);
+    gnu.put(0xa20, 4, 0x0b887389);
+    CHECK(open(gnu, 0) == DynamicError::None);
+    CHECK(infos[0].find_definition(text("foo"), index) && index == 2);
+    CHECK(infos[0].find_definition(text("foo"), index, text("V1")) &&
+          index == 1);
+    gnu.put(0xd04, 2, 2); // Same version, different hidden bit.
+    CHECK(open(gnu, 0) == DynamicError::Version);
+    gnu.put(0xd04, 2, 0x8002);
+    CHECK(open(gnu, 0) == DynamicError::Version);
+    gnu.put(0xd04, 2, 3);
+    gnu.put(0xd02, 2, VER_NDX_GLOBAL);
+    CHECK(open(gnu, 0) == DynamicError::Version);
+    gnu.put(0xd02, 2, VER_NDX_LOCAL);
+    CHECK(open(gnu, 0) == DynamicError::None);
+    gnu.put(0xd02, 2, 2);
+    CHECK(open(gnu, 0) == DynamicError::Version);
+    // "fon" hashes to 0x0b887388, identical after masking the end bit.
+    gnu.put(0x720, 4, 0x666f6e00);
+    gnu.put(0x830, 4, 0x20);
+    gnu.put(0xa10, 8, ~Address(0));
+    CHECK(open(gnu, 0) == DynamicError::None);
+    CHECK(infos[0].find_definition(text("fon"), index) && index == 2);
+    // A different spelling between two defaults cannot hide a conflict.
+    gnu.put(0xa20, 4, 0x0b887388);
+    gnu.put(0xa24, 4, 0x0b887389);
+    for (unsigned i = 0; i < 24; ++i)
+      gnu.bytes[0x848 + i] = gnu.bytes[0x818 + i];
+    gnu.put(0xd06, 2, 3);
+    if (both) {
+      gnu.put(0x904, 4, 4);
+      gnu.put(0x914, 4, 3);
+    }
+    CHECK(open(gnu, 0) == DynamicError::Version);
+    gnu.put(0xa1c, 4, 0x0b88738a); // Incorrect chain hash.
+    CHECK(open(gnu, 0) == DynamicError::Hash);
+  }
   VersionFixture parent(true);
   parent.put(0xc22, 2, 2); // V2 has a second Verdaux naming V1.
   parent.put(0xc34, 4, 8);

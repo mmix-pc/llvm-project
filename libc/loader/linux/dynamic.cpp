@@ -901,11 +901,11 @@ DynamicError DynamicInfo::validate_versions(const OwnedMetadataInput &input) {
       ((has(DynamicTag::Verdef) || has(DynamicTag::Verneed)) &&
        !has(DynamicTag::Versym)))
     return DynamicError::Version;
-  if (has(DynamicTag::Versym)) {
-    versym = input.bytes(val(DynamicTag::Versym), symbols.size() / 24 * 2);
-    if (val(DynamicTag::Versym) % 2 || versym.size() != symbols.size() / 24 * 2)
-      return DynamicError::Version;
-  }
+  if (!has(DynamicTag::Versym))
+    return DynamicError::None;
+  versym = input.bytes(val(DynamicTag::Versym), symbols.size() / 24 * 2);
+  if (val(DynamicTag::Versym) % 2 || versym.size() != symbols.size() / 24 * 2)
+    return DynamicError::Version;
   // ELF version indices are 15 bits. These bounded bitsets reject ambiguous
   // indices without allocation, even during bootstrap of an untrusted image.
   Address definitions[512], requirements[512];
@@ -1073,8 +1073,51 @@ DynamicError DynamicInfo::validate_versions(const OwnedMetadataInput &input) {
     if (!(set[index / 64] & (Address(1) << (index % 64))))
       return DynamicError::Version;
   }
-  // Hash-chain lookup detects ambiguous defaults or duplicate exact versions
-  // without comparing every pair of dynamic symbols.
+  if (!gnu.empty()) {
+    // validate_hashes proved that every visible definition occurs in its
+    // GNU bucket, and that each bucket occupies one contiguous chain. Equal
+    // names must have the same chain hash (excluding the end marker). Check
+    // only earlier candidates in that chain instead of hashing and looking
+    // up each definition again for both exact and default versions.
+    Address first = gnu_layout.first_symbol, count = symbols.size() / 24;
+    const auto *chains = gnu.data() + gnu.size() - (count - first) * 4;
+    auto chain = [&](Address i) {
+      return read_elf_integer<Elf64_Word>(chains + (i - first) * 4, big);
+    };
+    for (Address i = first; i < count; ++i) {
+      Address raw = integer(versym.data() + i * 2, 2, big);
+      Elf64_Sym symbol;
+      read_symbol(i, symbol);
+      if (!(raw & 0x7fff) || !lookup_definition(symbol))
+        continue;
+      if (symbol.st_name >= strings.size() || !strings[symbol.st_name])
+        return DynamicError::Version;
+      Elf64_Word hash = chain(i) & ~1U;
+      for (Address j = i; j > first;) {
+        Elf64_Word prior = chain(--j);
+        if (prior & 1)
+          break;
+        if (prior != hash)
+          continue;
+        Address other = integer(versym.data() + j * 2, 2, big);
+        // Distinct versions may share a name if at most one is default.
+        bool same_version = (raw & 0x7fff) == (other & 0x7fff);
+        bool both_default = !((raw | other) & 0x8000);
+        if (!(other & 0x7fff) || (!same_version && !both_default))
+          continue;
+        Elf64_Sym candidate;
+        read_symbol(j, candidate);
+        if (!lookup_definition(candidate))
+          continue;
+        Bytes a, b;
+        if (!read_string(symbol.st_name, a) ||
+            !read_string(candidate.st_name, b) || equal(a, b))
+          return DynamicError::Version;
+      }
+    }
+    return DynamicError::None;
+  }
+  // SysV chains need not follow symbol order. Use the regular lookup.
   for (Address i = 1; i < versym.size() / 2; ++i) {
     Elf64_Sym symbol;
     read_symbol(i, symbol);
