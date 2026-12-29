@@ -1,6 +1,10 @@
 # REQUIRES: mmix-registered-target
-# RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %S/../../../../libc/src/__support/threads/linux/mmix/cancellation_leaf.S -o %t.o
+# RUN: split-file %s %t
+# RUN: clang -cc1 -triple mmix-unknown-linux -E -P -x assembler-with-cpp -I %t %S/../../../../libc/src/__support/threads/linux/mmix/cancellation_leaf.S | llvm-mc -triple=mmix-unknown-linux -filetype=obj -o %t.o
 # RUN: llvm-objdump -d --no-show-raw-insn %t.o | FileCheck %s
+
+# RUN: clang -cc1 -triple mmix-unknown-linux -E -P -x assembler-with-cpp -I %t/guard %S/../../../../libc/src/__support/threads/linux/mmix/cancellation_leaf.S | llvm-mc -triple=mmix-unknown-linux -filetype=obj -o %t.o
+# RUN: llvm-objdump -d --no-show-raw-insn %t.o | FileCheck %s --check-prefixes=CHECK,GUARD
 
 # Recovery uses the kernel-retained caller window. Preparation and the entire
 # marked interval must not push a frame, store a descriptor or change rJ/FP/SP.
@@ -22,7 +26,21 @@
 # CHECK-NEXT: BZ r255,
 # CHECK-NEXT: TRAP 0x1, 0x0, 0x0
 # CHECK-LABEL: <__llvm_libc_mmix_cancel_root_after>:
+# GUARD-NEXT: PBNN r231,
+# GUARD-NEXT: SETL r255, 0x1001
+# GUARD-NEXT: ADDU r255, r231, r255
+# GUARD-NEXT: BNZ r255,
+# GUARD-NEXT: SETML r255, 0x2000
+# GUARD-NEXT: AND r237, r237, r255
+# GUARD-NEXT: BNZ r237,
+# GUARD-NEXT: NEGU r231, 0x0, 0x5
 # CHECK-NEXT: POP 0x0, 0x0
+# GUARD-NEXT: SETML r255, 0x2000
+# GUARD-NEXT: AND r237, r237, r255
+# GUARD-NEXT: BZ r237,
+# GUARD-NEXT: SETL r231, 0x1001
+# GUARD-NEXT: NEGU r231, 0x0, r231
+# GUARD-NEXT: POP 0x0, 0x0
 # CHECK-NEXT: SETL r231, 0x1000
 # CHECK-NEXT: NEGU r231, 0x0, r231
 # CHECK-NEXT: POP 0x0, 0x0
@@ -32,3 +50,13 @@
 # CHECK-NEXT: SETL r231, 0x1000
 # CHECK-NEXT: NEGU r231, 0x0, r231
 # CHECK-NEXT: POP 0x0, 0x0
+
+#--- asm/rstack.h
+// A legacy UAPI has no guard capability.
+
+#--- guard/asm/rstack.h
+#define MMIX_SYSCALL_GUARD 0x20000000
+#define MMIX_SYSCALL_GUARD_MISS 4097
+
+#--- guard/asm/errno.h
+#define EIO 5

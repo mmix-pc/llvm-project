@@ -1,5 +1,6 @@
 # REQUIRES: mmix-registered-target
-# RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %S/../../../../libc/src/__support/threads/linux/mmix/cancellation_leaf.S -o %t.o
+# RUN: split-file %s %t
+# RUN: clang -cc1 -triple mmix-unknown-linux -E -P -x assembler-with-cpp -I %t %S/../../../../libc/src/__support/threads/linux/mmix/cancellation_leaf.S | llvm-mc -triple=mmix-unknown-linux -filetype=obj -o %t.o
 # RUN: llvm-dwarfdump --eh-frame %t.o | FileCheck %s
 
 # The resource-free leaf preserves FP and rJ through both syscall and pending
@@ -8,3 +9,6 @@
 # CHECK: FDE
 # CHECK: DW_CFA_def_cfa: R254 +0
 # CHECK: DW_CFA_same_value: RJ
+
+#--- asm/rstack.h
+// A legacy UAPI has no guard capability.
