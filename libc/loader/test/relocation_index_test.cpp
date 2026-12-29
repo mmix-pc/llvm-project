@@ -79,6 +79,10 @@ static int check(unsigned count, unsigned pattern, unsigned malformed,
   memcpy(bytes, f.bytes, sizeof(f.bytes));
   for (unsigned i = 0; i < count; ++i)
     offsets[i] = 0x100000 + i * (pattern == 3 ? 512 : 8) + (pattern == 4);
+  // Exercise the last slot of the bitmap and the first slot beyond it
+  // in an unsorted table. Keep the outlier when injecting a late duplicate.
+  if (pattern == 5 || pattern == 6)
+    offsets[1] = 0x100000 + count * 512 - (pattern == 5 ? 8 : 0);
   if (pattern == 1) {
     for (unsigned i = 0; i < count / 2; ++i) {
       Address value = offsets[i];
@@ -157,7 +161,7 @@ extern "C" int main() {
   const unsigned counts[] = {256, 257, 16384};
   for (bool stable : modes) {
     for (unsigned n : counts)
-      for (unsigned pattern = 0; pattern < 5; ++pattern)
+      for (unsigned pattern = 0; pattern < 7; ++pattern)
         for (unsigned malformed = 0; malformed < 4; ++malformed)
           CHECK(check(n, pattern, malformed, stable) == 0);
     fail_mapping = true;

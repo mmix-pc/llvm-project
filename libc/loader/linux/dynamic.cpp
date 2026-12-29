@@ -55,10 +55,43 @@ public:
   }
 };
 
-// Sorting an offset index preserves the admitted relocation execution order.
-// Iterative heapsort bounds adversarial input at O(n log n), without recursion
-// or dependencies on qsort and the initialized C runtime.
-static bool disjoint_destinations(Address *offsets, size_t count, bool sorted) {
+// Only the scratch index may change. Preserve relocation execution order.
+static bool disjoint_destinations(Address *offsets, size_t count, bool sorted,
+                                  Bytes relas, bool big) {
+  // Dense, aligned eight-byte destinations overlap exactly when their
+  // slot numbers coincide. Reuse the offset scratch as a bitmap and
+  // replay the immutable RELA offsets without touching the execution order.
+  if (!sorted) {
+    Address low = offsets[0], high = low, combined = low;
+    for (size_t i = 1; i < count; ++i) {
+      Address offset = offsets[i];
+      combined |= offset;
+      if (offset < low)
+        low = offset;
+      if (offset > high)
+        high = offset;
+    }
+    Address last_word = (high - low) / (8 * 64);
+    if (!(combined & 7) && last_word < count) {
+      for (Address i = 0; i <= last_word; ++i)
+        offsets[i] = 0;
+      for (size_t i = 0; i < count; ++i) {
+        Address offset = read_elf_integer<Address>(relas.data() + i * 24, big);
+        Address slot = (offset - low) / 8;
+        if (slot / 64 > last_word || (offset & 7))
+          return false;
+        Address &word = offsets[slot / 64];
+        Address mask = Address(1) << (slot % 64);
+        if (word & mask)
+          return false;
+        word |= mask;
+      }
+      return true;
+    }
+  }
+
+  // For sparse or unaligned tables, iterative heapsort bounds worst-case
+  // work at O(n log n) without recursion or dependencies on libc.
   auto sift = [&](size_t root, size_t end) {
     while (root < end / 2) {
       size_t child = root * 2 + 1;
@@ -1371,7 +1404,7 @@ DynamicError DynamicInfo::parse(const ElfImage &image,
     destinations[i] = r.offset;
   }
   if (!disjoint_destinations(destinations, relocation_count,
-                             destinations_sorted))
+                             destinations_sorted, relas, big))
     return DynamicError::Relocation;
 
   const DynamicTag addresses[] = {DynamicTag::InitArray, DynamicTag::FiniArray,
