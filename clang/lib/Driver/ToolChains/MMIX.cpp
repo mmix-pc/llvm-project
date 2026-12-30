@@ -7,9 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "MMIX.h"
-#include "MMIXLLVMlibc.h"
-#include "MMIXNewlib.h"
-#include "MMIXPlatform.h"
 #include "clang/Basic/DiagnosticDriver.h"
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
@@ -17,6 +14,9 @@
 #include "clang/Driver/Job.h"
 #include "clang/Driver/Tool.h"
 #include "clang/Options/Options.h"
+#include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SmallString.h"
+#include "llvm/ADT/SmallVector.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/Path.h"
@@ -173,10 +173,79 @@ static bool diagnoseUnsupportedLinkMode(Compilation &C, const ToolChain &TC,
   return false;
 }
 
-static std::string getSysrootLibraryPath(const Driver &D) {
-  SmallString<128> Path(D.SysRoot);
-  llvm::sys::path::append(Path, "usr", "lib", "mmix");
+// The two bare-metal C libraries use different sysroot layouts and supply
+// their own startup objects and QEMU service archives.
+struct HostedLinkInputs {
+  SmallString<128> LibraryPath;
+  std::string DefaultLinkerScript;
+  SmallVector<std::string, 3> StartFiles;
+  std::string TerminationFile;
+  std::string LibC;
+  std::string ServiceLibrary;
+};
+
+static std::string libraryFile(StringRef Directory, StringRef Name) {
+  SmallString<128> Path(Directory);
+  llvm::sys::path::append(Path, Name);
   return std::string(Path);
+}
+
+// An explicit -lm may already be satisfied by a user search directory.
+static bool needsSysrootLibM(const ToolChain &TC, const ArgList &Args) {
+  if (!llvm::is_contained(Args.getAllArgValues(options::OPT_l), "m"))
+    return false;
+  for (StringRef SearchPath : Args.getAllArgValues(options::OPT_L))
+    if (isRegularFile(TC, libraryFile(SearchPath, "libm.a")))
+      return false;
+  return true;
+}
+
+static bool collectHostedInputs(const ToolChain &TC, const ArgList &Args,
+                                bool Newlib, bool AddDefaultLibraries,
+                                HostedLinkInputs &Inputs) {
+  const bool AddScript = !Args.hasArg(options::OPT_T_Group);
+  const bool AddStartFiles =
+      !Args.hasArg(options::OPT_nostdlib, options::OPT_nostartfiles);
+  const bool AddLibM = needsSysrootLibM(TC, Args);
+
+  // LLVM libc allows a fully manual link without an installed library tree.
+  if (!Newlib && !AddScript && !AddStartFiles && !AddDefaultLibraries &&
+      !AddLibM)
+    return true;
+  if (!Newlib && !mmix::requireDirectory(TC, Inputs.LibraryPath))
+    return false;
+
+  bool Valid = true;
+  auto Required = [&](StringRef Name) {
+    std::string Path = libraryFile(Inputs.LibraryPath, Name);
+    Valid &= mmix::requireFile(TC, Path);
+    return Path;
+  };
+  if (AddScript)
+    Inputs.DefaultLinkerScript = Required("mmix-qemu.ld");
+  if (AddStartFiles) {
+    Inputs.StartFiles.push_back(Required(Newlib ? "crt0.o" : "crt1.o"));
+    if (Newlib) {
+      Inputs.StartFiles.push_back(Required("trip-vectors.o"));
+      std::string CRTI = libraryFile(Inputs.LibraryPath, "crti.o");
+      if (TC.getVFS().exists(CRTI))
+        Inputs.StartFiles.push_back(std::move(CRTI));
+      std::string CRTN = libraryFile(Inputs.LibraryPath, "crtn.o");
+      if (TC.getVFS().exists(CRTN))
+        Inputs.TerminationFile = std::move(CRTN);
+    }
+  }
+  if (AddDefaultLibraries) {
+    // Preserve the diagnostic order for incomplete installations.
+    if (Newlib)
+      Inputs.ServiceLibrary = Required("libgloss.a");
+    Inputs.LibC = Required("libc.a");
+    if (!Newlib)
+      Inputs.ServiceLibrary = Required("libmmixplatform.a");
+  }
+  if (AddLibM)
+    Required("libm.a");
+  return Valid;
 }
 
 class StaticLinker final : public Tool {
@@ -209,68 +278,30 @@ public:
       return;
     }
 
-    std::string LibraryPath;
-    std::string DefaultScript;
-    SmallVector<std::string, 3> StartFiles;
-    std::string TerminationFile;
-    SmallVector<std::string, 1> PlatformLibraries;
+    HostedLinkInputs Hosted;
     std::string CXXStdlib;
     std::string CXXRuntime;
     std::string CRTBegin;
     std::string CRTEnd;
     std::string UnwindRuntime;
-    std::string LibC;
     std::string Builtins;
     std::string Atomic;
     std::string StackProtector;
     bool InputsValid = true;
 
     if (IsHosted) {
-      switch (CStdlib) {
-      case ToolChain::CST_Newlib: {
-        LibraryPath = getSysrootLibraryPath(D);
-        if (!mmix::requireDirectory(TC, LibraryPath))
+      const bool Newlib = CStdlib == ToolChain::CST_Newlib;
+      Hosted.LibraryPath = D.SysRoot;
+      if (Newlib) {
+        llvm::sys::path::append(Hosted.LibraryPath, "usr", "lib", "mmix");
+        if (!mmix::requireDirectory(TC, Hosted.LibraryPath))
           return;
-        mmix::ExecutionPlatform Platform = mmix::getExecutionPlatform();
-        if (auto PlatformInputs = mmix::getNewlibExecutionPlatformInputs(
-                Platform, TC, Args, LibraryPath)) {
-          DefaultScript = std::move(PlatformInputs->DefaultLinkerScript);
-          StartFiles = std::move(PlatformInputs->StartFiles);
-          TerminationFile = std::move(PlatformInputs->TerminationFile);
-          PlatformLibraries = std::move(PlatformInputs->ServiceLibraries);
-        } else {
-          InputsValid = false;
-        }
-        if (AddDefaultLibraries) {
-          if (auto Path = mmix::getNewlibLibCPath(TC, LibraryPath))
-            LibC = std::move(*Path);
-          else
-            InputsValid = false;
-        }
-        InputsValid &=
-            mmix::validateNewlibExplicitLibraries(TC, Args, LibraryPath);
-        break;
+      } else {
+        llvm::sys::path::append(Hosted.LibraryPath, "lib",
+                                "mmix-unknown-unknown");
       }
-      case ToolChain::CST_LLVMLibC: {
-        mmix::LLVMlibcInstallation Installation =
-            mmix::getLLVMlibcInstallation(D.SysRoot);
-        LibraryPath = Installation.LibraryDirectory;
-        mmix::ExecutionPlatformInputs PlatformInputs =
-            mmix::getLLVMlibcExecutionPlatformInputs(
-                mmix::getExecutionPlatform(), Args, Installation);
-        DefaultScript = std::move(PlatformInputs.DefaultLinkerScript);
-        StartFiles = std::move(PlatformInputs.StartFiles);
-        PlatformLibraries = std::move(PlatformInputs.ServiceLibraries);
-        InputsValid &= mmix::validateLLVMlibcRuntimeInputs(
-            TC, Args, Installation);
-        if (AddDefaultLibraries)
-          LibC = Installation.LibC;
-        break;
-      }
-      case ToolChain::CST_Picolibc:
-      case ToolChain::CST_System:
-        llvm_unreachable("unsupported MMIX C library survived validation");
-      }
+      InputsValid =
+          collectHostedInputs(TC, Args, Newlib, AddDefaultLibraries, Hosted);
 
       if (AddDefaultLibraries) {
         if (AddCXXRuntime) {
@@ -317,14 +348,15 @@ public:
     Args.addAllArgs(CmdArgs, {options::OPT_L, options::OPT_s, options::OPT_t,
                               options::OPT_u_Group});
     if (IsHosted)
-      CmdArgs.push_back(Args.MakeArgString(llvm::Twine("-L") + LibraryPath));
-    if (!DefaultScript.empty()) {
+      CmdArgs.push_back(
+          Args.MakeArgString(llvm::Twine("-L") + Hosted.LibraryPath));
+    if (!Hosted.DefaultLinkerScript.empty()) {
       CmdArgs.push_back("-T");
-      CmdArgs.push_back(Args.MakeArgString(DefaultScript));
+      CmdArgs.push_back(Args.MakeArgString(Hosted.DefaultLinkerScript));
     } else {
       Args.addAllArgs(CmdArgs, {options::OPT_T_Group});
     }
-    for (const std::string &StartFile : StartFiles)
+    for (const std::string &StartFile : Hosted.StartFiles)
       CmdArgs.push_back(Args.MakeArgString(StartFile));
     if (!CRTBegin.empty())
       CmdArgs.push_back(Args.MakeArgString(CRTBegin));
@@ -340,9 +372,8 @@ public:
       }
       if (!UnwindRuntime.empty())
         CmdArgs.push_back(Args.MakeArgString(UnwindRuntime));
-      CmdArgs.push_back(Args.MakeArgString(LibC));
-      for (const std::string &PlatformLibrary : PlatformLibraries)
-        CmdArgs.push_back(Args.MakeArgString(PlatformLibrary));
+      CmdArgs.push_back(Args.MakeArgString(Hosted.LibC));
+      CmdArgs.push_back(Args.MakeArgString(Hosted.ServiceLibrary));
       CmdArgs.push_back(Args.MakeArgString(Builtins));
       CmdArgs.push_back(Args.MakeArgString(Atomic));
       CmdArgs.push_back(Args.MakeArgString(StackProtector));
@@ -350,8 +381,8 @@ public:
     }
     if (!CRTEnd.empty())
       CmdArgs.push_back(Args.MakeArgString(CRTEnd));
-    if (!TerminationFile.empty())
-      CmdArgs.push_back(Args.MakeArgString(TerminationFile));
+    if (!Hosted.TerminationFile.empty())
+      CmdArgs.push_back(Args.MakeArgString(Hosted.TerminationFile));
     CmdArgs.push_back("-o");
     CmdArgs.push_back(Output.getFilename());
 
@@ -502,19 +533,15 @@ void MMIXToolChain::AddClangSystemIncludeArgs(const ArgList &DriverArgs,
     addSystemInclude(DriverArgs, CC1Args, ResourceInclude);
   }
 
-  switch (GetCStdlibType(DriverArgs)) {
-  case ToolChain::CST_Newlib:
-    mmix::addNewlibSystemIncludeArgs(*this, DriverArgs, CC1Args);
+  if (DriverArgs.hasArg(options::OPT_nostdlibinc))
     return;
-  case ToolChain::CST_LLVMLibC:
-    mmix::addLLVMlibcSystemIncludeArgs(
-        *this, DriverArgs, CC1Args,
-        mmix::getLLVMlibcInstallation(D.SysRoot));
-    return;
-  case ToolChain::CST_Picolibc:
-  case ToolChain::CST_System:
-    llvm_unreachable("unsupported MMIX C library survived validation");
-  }
+  SmallString<128> IncludePath(D.SysRoot);
+  if (GetCStdlibType(DriverArgs) == CST_Newlib)
+    llvm::sys::path::append(IncludePath, "usr", "include");
+  else
+    llvm::sys::path::append(IncludePath, "include", "mmix-unknown-unknown");
+  if (mmix::requireDirectory(*this, IncludePath))
+    addSystemInclude(DriverArgs, CC1Args, IncludePath);
 }
 
 void MMIXToolChain::addClangTargetOptions(const ArgList &DriverArgs,
