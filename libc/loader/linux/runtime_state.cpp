@@ -48,7 +48,10 @@ long RuntimeState::prepare(const StartupGraph &graph,
   for (size_t i = 0; i < search.main_origin().size(); ++i)
     origin[i] = search.main_origin()[i];
   Bytes env(paths, sizeof(prefix) - 1 + search.paths().size());
-  error = environment.parse(search.secure(), {&env, 1},
+  static constexpr unsigned char now[] = "LD_BIND_NOW=1";
+  Bytes settings[] = {env, {now, sizeof(now) - 1}};
+  error = environment.parse(search.secure(),
+                            {settings, search.bind_now() ? 2u : 1u},
                             {origin, search.main_origin().size()});
   if (error)
     return error;
@@ -100,6 +103,12 @@ long RuntimeState::prepare(const StartupGraph &graph,
   }
   if ((error = images.prepare(image_tx, {elf, n}, {discovery, n})))
     return error;
+  api.install_bridge(graph.trampoline());
+  auto startup = image_tx.view()->images;
+  for (const auto *image : startup)
+    if ((error = images.prepare_jumps(image_tx, *image, graph.trampoline(),
+                                      startup)))
+      return error;
   return api.query_metadata().bind_debug(*elf[0], *discovery[0].metadata,
                                          bias);
 }

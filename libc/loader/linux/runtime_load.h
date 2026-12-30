@@ -31,6 +31,17 @@ class RuntimeLoad {
   const ImageRegistry::Snapshot *base = nullptr;
   bool active = false, ready = false, committed = false, added = false;
   uint64_t handle = 0;
+  struct Promotion {
+    ImageRegistry::Jumps *jumps;
+    const ImageRegistry::Image *requester, *provider;
+    size_t index;
+    Address *word;
+    Address target;
+  };
+  cpp::span<Promotion> staged{};
+  Address bridge = 0;
+  bool force_now = false;
+  long stage_promotion();
 
   long prepare_records(const ImageRegistry::Image &caller, bool global);
 
@@ -43,7 +54,9 @@ public:
   MapResult prepare(ImageRegistry &, RuntimeScopes &,
                     const ImageRegistry::Image &caller, Bytes name,
                     const SearchEnvironment &, bool global,
-                    bool no_load = false);
+                    bool no_load = false, Address resolver = 0,
+                    bool now = false);
+  bool promoted() const { return !staged.empty(); }
   // No allocation, syscall or user callback after the commit precheck. The
   // scope release-store is the sole reader-visible publication point.
   long commit(uint64_t &token);

@@ -28,7 +28,7 @@ struct SearchObject {
 class SearchEnvironment {
   Bytes library_path, preload_list, origin, rejected;
   bool valid = false;
-  bool secure_mode = false;
+  bool secure_mode = false, force_now = false;
 
 public:
   // Check secure admission before inspecting any environment string. The caller
@@ -37,6 +37,7 @@ public:
              Bytes main_origin);
   bool admitted() const { return valid; }
   bool secure() const { return secure_mode; }
+  bool bind_now() const { return secure_mode || force_now; }
   Bytes paths() const { return library_path; }
   Bytes preloads() const { return preload_list; }
   Bytes main_origin() const { return origin; }

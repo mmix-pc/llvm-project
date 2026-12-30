@@ -38,6 +38,33 @@ public:
     const Image *provider;
     const Binding *next;
   };
+  // The candidate list and cells belong to the requesting image's batch.
+  // The registry writer publishes each exact edge before its slot target.
+  struct Jumps {
+    Address bridge, generation;
+    cpp::span<const Image *const> candidates;
+    cpp::span<const Image *> providers;
+    Address *targets;
+    size_t pending;
+
+    cpp::span<const Image *const> edges() const {
+      if (__atomic_load_n(&pending, __ATOMIC_ACQUIRE))
+        return candidates;
+      return {providers.data(), providers.size()};
+    }
+    bool publish(size_t i, Address *word, Address address,
+                 const Image *provider) {
+      Address observed = __atomic_load_n(word, __ATOMIC_ACQUIRE);
+      if (observed != bridge || targets[i])
+        return observed == address && targets[i] == address &&
+               providers[i] == provider;
+      providers[i] = provider;
+      targets[i] = address;
+      __atomic_store_n(word, address, __ATOMIC_RELEASE);
+      __atomic_sub_fetch(&pending, 1, __ATOMIC_RELEASE);
+      return true;
+    }
+  };
   struct Image {
     ElfImage elf;
     StartupTLSModule tls;
@@ -54,6 +81,10 @@ public:
     // Validated before publication; borrowed bytes share this image's lifetime.
     // Scope snapshots must not repeat whole-image relocation validation.
     DynamicInfo dynamic{};
+    mutable Jumps *jumps = nullptr;
+    cpp::span<const Image *const> jump_edges() const {
+      return jumps ? jumps->edges() : cpp::span<const Image *const>{};
+    }
     const DynamicInfo *metadata() const {
       return dynamic.is_valid() ? &dynamic : nullptr;
     }
@@ -169,6 +200,10 @@ public:
   // edges. Runtime graph discovery requires it for every resident image.
   long prepare(Transaction &, cpp::span<const ElfImage *const> images,
                cpp::span<const Discovery> discovery = {});
+  // Allocate exact provider storage and hold the initial candidate set
+  // while any slot is pending. Only used on fresh image records.
+  long prepare_jumps(Transaction &, const Image &, Address bridge,
+                     cpp::span<const Image *const> candidates);
   // Retain the actual eager binding, not a later lookup result. Both ends must
   // belong to this candidate; only new requesters may be modified. Repeated
   // resolver preflight/write visits are allocation-free after the first edge.

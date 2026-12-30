@@ -41,6 +41,10 @@ static StartupRelocationError
 resolve(void *opaque, size_t i, const DynamicRelocation &r, Address &out) {
   auto &context = *static_cast<BindingContext *>(opaque);
   const auto *requester = context.snapshot.registry->images[context.first + i];
+  if (is_jump_slot(r.info) && requester->jumps) {
+    out = requester->jumps->bridge;
+    return StartupRelocationError::None;
+  }
   RuntimeScopes::Value value;
   const auto *provider = requester;
   Address address = requester->elf.load_bias();
@@ -179,6 +183,17 @@ long RuntimeLoad::prepare_records(const ImageRegistry::Image &caller,
                                         global, scopes, handle);
   if (error || !count)
     return error ? error : namespace_owner->prepare_unwind(scopes);
+  if (!force_now && bridge)
+    for (size_t i = old_count; i < candidate->images.size(); ++i) {
+      const auto *image = candidate->images[i];
+      auto *context = scopes.view()->context(image);
+      if (!context)
+        return -EINVAL;
+      error = registry->prepare_jumps(images, *image, bridge,
+                                      context->binding->images);
+      if (error)
+        return error;
+    }
   BindingContext binding{*scopes.view(), old_count, *registry, images};
   if (relocate_objects({objects, count}, {writes, count}, resolve, &binding)
           .error != StartupRelocationError::None)
@@ -192,6 +207,8 @@ long RuntimeLoad::prepare_records(const ImageRegistry::Image &caller,
   if (error)
     return error;
   for (size_t i = 0; i < count; ++i) {
+    if (candidate->images[old_count + i]->jumps)
+      continue;
     error = seal_jump_slots(*views[i], *objects[i].metadata);
     if (error)
       return error;
@@ -203,13 +220,16 @@ long RuntimeLoad::prepare_records(const ImageRegistry::Image &caller,
 MapResult RuntimeLoad::prepare(ImageRegistry &owner, RuntimeScopes &namespace_,
                                const ImageRegistry::Image &caller, Bytes name,
                                const SearchEnvironment &environment,
-                               bool global, bool no_load) {
+                               bool global, bool no_load, Address resolver,
+                               bool now) {
   if (active)
     return {-EBUSY, 0};
   if (!owner.snapshot() || !namespace_.snapshot() ||
       !namespace_.snapshot()->registry->same_images(*owner.snapshot()))
     return {-EINVAL, 0};
   active = true;
+  bridge = resolver;
+  force_now = now || environment.bind_now();
   registry = &owner;
   namespace_owner = &namespace_;
   base = owner.snapshot();
@@ -217,6 +237,8 @@ MapResult RuntimeLoad::prepare(ImageRegistry &owner, RuntimeScopes &namespace_,
   if (!result.error && !result.cleanup_error) {
     added = graph.new_images() != 0;
     result.error = prepare_records(caller, global);
+    if (!result.error && force_now)
+      result.error = stage_promotion();
   }
   if (result.error || result.cleanup_error) {
     long cleanup = abort();
@@ -227,6 +249,51 @@ MapResult RuntimeLoad::prepare(ImageRegistry &owner, RuntimeScopes &namespace_,
   return result;
 }
 
+long RuntimeLoad::stage_promotion() {
+  const auto &snapshot = *scopes.view();
+  const auto &closure = snapshot.handles.back().local->images;
+  size_t capacity = 0;
+  for (auto *image : closure) {
+    if (!image->jumps)
+      continue;
+    if (image->dynamic.jump_count() > __SIZE_MAX__ - capacity)
+      return -EOVERFLOW;
+    capacity += image->dynamic.jump_count();
+  }
+  Promotion *entries;
+  if (long error = allocate(scratch, capacity, entries))
+    return error;
+  size_t used = 0;
+  for (auto *image : closure) {
+    auto *jumps = image->jumps;
+    if (!jumps)
+      continue;
+    for (size_t i = 0; i < image->dynamic.jump_count(); ++i) {
+      DynamicRelocation record;
+      if (!image->dynamic.jump(i, record))
+        return -ENOEXEC;
+      auto *word =
+          reinterpret_cast<Address *>(image->elf.load_bias() + record.offset);
+      if (__atomic_load_n(word, __ATOMIC_ACQUIRE) != jumps->bridge) {
+        // Check completed cells under the same writer as pending cells.
+        // Do not race the provider store or repeat a completed search.
+        new (entries + used++) Promotion{jumps, image, nullptr, i, word, 0};
+        continue;
+      }
+      RuntimeScopes::Value value;
+      if (RuntimeScopes::resolve_binding(snapshot, image, record.info >> 32,
+                                         value) != SymbolError::None ||
+          !value.symbol.function || value.symbol.address == jumps->bridge ||
+          !value.image->ownership.available_for_load())
+        return -ENOEXEC;
+      new (entries + used++)
+          Promotion{jumps, image, value.image, i, word, value.symbol.address};
+    }
+  }
+  staged = {entries, used};
+  return 0;
+}
+
 long RuntimeLoad::commit(uint64_t &token) {
   token = 0;
   if (!ready || committed)
@@ -234,11 +301,31 @@ long RuntimeLoad::commit(uint64_t &token) {
   if (registry->snapshot() != base || !namespace_owner->can_publish(scopes) ||
       (added && !registry->can_publish(images)))
     return -EAGAIN;
+  for (const Promotion &p : staged) {
+    Address current = __atomic_load_n(p.word, __ATOMIC_ACQUIRE);
+    if (p.jumps->generation != p.requester->tls.generation ||
+        !p.requester->ownership.available_for_load())
+      return -EAGAIN;
+    if (!p.provider) {
+      if (!p.jumps->providers[p.index] || !current ||
+          current != p.jumps->targets[p.index])
+        return -EAGAIN;
+      continue;
+    }
+    if (!p.provider->ownership.available_for_load() ||
+        ((current != p.jumps->bridge || p.jumps->targets[p.index]) &&
+         (current != p.target || p.jumps->targets[p.index] != current ||
+          p.jumps->providers[p.index] != p.provider)))
+      return -EAGAIN;
+  }
   if (!graph.retain())
     return -EINVAL;
   // All failure predicates were checked under the writer serializer. Neither
   // publication allocates or invokes callbacks. Only the final release-store
   // exposes the new registry, TLS identities, unwind set and lookup scopes.
+  for (const Promotion &p : staged)
+    if (p.provider && !p.jumps->publish(p.index, p.word, p.target, p.provider))
+      __builtin_trap();
   if (added)
     (void)registry->publish(images);
   (void)namespace_owner->publish(scopes);
@@ -251,6 +338,7 @@ long RuntimeLoad::abort() {
   if (committed)
     return -EBUSY;
   ready = false;
+  staged = {};
   long error = scopes.abort();
   if (error)
     return error;

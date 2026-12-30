@@ -170,6 +170,7 @@ long SearchEnvironment::parse(bool secure, cpp::span<const Bytes> env,
   origin = {};
   rejected = {};
   secure_mode = secure;
+  force_now = false;
   if (secure) {
     // Do not even interpret attacker-controlled settings. Startup separately
     // removes dangerous entries from the environment delivered to libc.
@@ -196,6 +197,8 @@ long SearchEnvironment::parse(bool secure, cpp::span<const Bytes> env,
       }
       seen = true;
       library_path = value;
+    } else if (equal(key, "LD_BIND_NOW")) {
+      force_now |= !value.empty();
     } else if (equal(key, "LD_PRELOAD")) {
       if (seen_preload) {
         rejected = key;

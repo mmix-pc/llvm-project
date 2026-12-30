@@ -58,6 +58,9 @@ long ImageRegistry::Snapshot::reclaimable(
     for (const Image *dependency : image->dependencies)
       if (index(dependency) == count)
         return -EINVAL;
+    for (const Image *candidate : image->jump_edges())
+      if (index(candidate) == count)
+        return -EINVAL;
     for (const Binding *edge = image->bindings; edge; edge = edge->next)
       if (index(edge->provider) == count)
         return -EINVAL;
@@ -99,6 +102,9 @@ long ImageRegistry::Snapshot::reclaimable(
   for (size_t i = 0; i < used; ++i) {
     for (const Image *dependency : queue[i]->dependencies)
       mark(dependency);
+    // A concurrent last binding can only narrow the set validated above.
+    for (const Image *candidate : queue[i]->jump_edges())
+      mark(candidate);
     for (const Binding *edge = queue[i]->bindings; edge; edge = edge->next)
       mark(edge->provider);
   }
@@ -144,6 +150,9 @@ long ImageRegistry::Snapshot::without(Arena &arena,
     for (const Image *dependency : image->dependencies)
       if (excluded(dependency))
         return -EBUSY;
+    for (const Image *candidate : image->jump_edges())
+      if (excluded(candidate))
+        return -EBUSY;
     for (const Binding *binding = image->bindings; binding;
          binding = binding->next)
       if (excluded(binding->provider))
@@ -167,6 +176,46 @@ long ImageRegistry::Snapshot::without(Arena &arena,
     result->images = {entries, size};
   }
   out = result;
+  return 0;
+}
+
+long ImageRegistry::prepare_jumps(Transaction &transaction, const Image &image,
+                                  Address bridge,
+                                  cpp::span<const Image *const> scope) {
+  size_t n = image.dynamic.jump_count();
+  if (!n || !bridge || image.dynamic.bind_now())
+    return 0;
+  if (transaction.owner != this ||
+      transaction.state != Transaction::State::Prepared || image.jumps ||
+      scope.empty() || scope.size() > __SIZE_MAX__ / sizeof(Image *))
+    return -EINVAL;
+  for (const Image *candidate : scope)
+    if (!candidate->ownership.available_for_load())
+      return -EBUSY;
+  void *cells, *order, *memory, *values;
+  Arena &arena = transaction.arena;
+  long error;
+  if ((error = arena.allocate(sizeof(Jumps), alignof(Jumps), memory)) ||
+      (error = arena.allocate(scope.size() * sizeof(Image *), alignof(Image *),
+                              order)) ||
+      (error = arena.allocate(n * sizeof(Image *), alignof(Image *), cells)) ||
+      (error = arena.allocate(n * sizeof(Address), alignof(Address), values)))
+    return error;
+  auto **candidates = static_cast<const Image **>(order);
+  auto **providers = static_cast<const Image **>(cells);
+  auto *targets = static_cast<Address *>(values);
+  for (size_t i = 0; i < scope.size(); ++i)
+    new (candidates + i) const Image *(scope[i]);
+  for (size_t i = 0; i < n; ++i) {
+    new (providers + i) const Image *(nullptr);
+    new (targets + i) Address(0);
+  }
+  image.jumps = new (memory) Jumps{bridge,
+                                   image.tls.generation,
+                                   {candidates, scope.size()},
+                                   {providers, n},
+                                   targets,
+                                   n};
   return 0;
 }
 

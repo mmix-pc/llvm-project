@@ -33,6 +33,8 @@ class RuntimeAPI {
   Address page;
   Arena resident;
   LoaderLocks locks;
+  Address bridge = 0;
+  LoaderCancellation resolver_hooks{};
   ImageRegistry &images;
   RuntimeScopes &scopes;
   RuntimeInitializers &initializers;
@@ -89,6 +91,8 @@ public:
         retirement(page, retirement_events, scopes, queries, initializers),
         reclamation_scratch(page), peek_tls(peek_tls), invoke(invoke),
         finish(finish) {}
+  void install_bridge(Address entry) { bridge = entry; }
+  Address bind(Address slot, Address arithmetic, uint64_t mask);
   LoaderAPI services();
   LoaderQueryAPI query_services();
   LoaderProcessAPI process_services();

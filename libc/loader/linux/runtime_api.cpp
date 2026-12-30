@@ -17,6 +17,11 @@ long RuntimeAPI::run_startup(RuntimeInitializers::Batch &batch,
   LoaderLocks::Guard guard(session, LoaderLocks::Kind::Mutation);
   if (guard.error())
     return guard.error();
+  if (bridge && !resolver_hooks.enter) {
+    if (!hooks.leave_resolver || !hooks.enter || !hooks.leave)
+      return -EINVAL;
+    resolver_hooks = hooks;
+  }
   return initializers.run(batch, session, stack, invoke);
 }
 
@@ -124,16 +129,21 @@ long RuntimeAPI::open(const char *name, int flags, uintptr_t pc,
     if (!error)
       error = scopes.publish(request->scope);
   } else {
-    auto result =
-        request->load.prepare(images, scopes, *caller, path, environment,
-                              flags & OpenGlobal, flags & OpenNoLoad);
+    auto result = request->load.prepare(
+        images, scopes, *caller, path, environment, flags & OpenGlobal,
+        flags & OpenNoLoad, bridge, flags & OpenNow);
     error = result.cleanup_error ? result.cleanup_error : result.error;
     if (!error)
       error = initializers.prepare(*request->load.view()->registry,
                                    request->initialization);
     if (!error)
       error = queries.prepare(*request->load.view()->registry);
-    if (!error)
+    if (!error && request->load.promoted()) {
+      LoaderLocks::Guard writer(session, LoaderLocks::Kind::Registry);
+      error = writer.error() ? writer.error() : request->load.commit(token);
+      if (!error)
+        retirement_events.request();
+    } else if (!error)
       error = request->load.commit(token);
     if (!error && initializers.attach(request->initialization,
                                       *scopes.snapshot()->registry))

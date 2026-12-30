@@ -64,6 +64,11 @@ long raw_syscall(long number, long, long path, long, long, long, long) {
 
 extern "C" int main() {
   SearchEnvironment environment;
+  const Bytes empty_now[] = {bytes("LD_BIND_NOW=")};
+  const Bytes force_now[] = {bytes("LD_BIND_NOW=0")};
+  CHECK(!environment.parse(false, force_now, {}) && environment.bind_now());
+  CHECK(!environment.parse(false, empty_now, {}) && !environment.bind_now());
+  CHECK(!environment.parse(true, empty_now, {}) && environment.bind_now());
   const Bytes env[] = {bytes("HOME=/host/not/a/search/path"),
                        bytes("LD_LIBRARY_PATH=:/env::${ORIGIN}/env:"),
                        bytes("LD_PRELOAD=")};
