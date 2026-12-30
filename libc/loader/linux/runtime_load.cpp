@@ -58,6 +58,12 @@ resolve(void *opaque, size_t i, const DynamicRelocation &r, Address &out) {
         return StartupRelocationError::Symbol;
     }
   }
+  if (is_jump_slot(r.info)) {
+    if (!value.symbol.function)
+      return StartupRelocationError::Symbol;
+    out = address;
+    return StartupRelocationError::None;
+  }
   if (is_tls_relocation(r.info)) {
     if (!is_late_tls_relocation(r.info))
       return StartupRelocationError::Value;
@@ -185,6 +191,11 @@ long RuntimeLoad::prepare_records(const ImageRegistry::Image &caller,
                                     LoadProtections::PreserveMappedDSOs);
   if (error)
     return error;
+  for (size_t i = 0; i < count; ++i) {
+    error = seal_jump_slots(*views[i], *objects[i].metadata);
+    if (error)
+      return error;
+  }
   return images.mark_protected() ? namespace_owner->prepare_unwind(scopes)
                                 : -EINVAL;
 }

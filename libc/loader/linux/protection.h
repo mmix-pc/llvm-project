@@ -14,6 +14,9 @@
 namespace LIBC_NAMESPACE_DECL {
 namespace loader {
 
+class DynamicInfo;
+long seal_jump_slots(const ElfImage &image, const DynamicInfo &info);
+
 enum class LoadProtections { ApplyAll, PreserveMappedDSOs };
 
 // Call once after relocation, before publication or any user execution.

@@ -247,10 +247,17 @@ extern "C" int main() {
   CHECK(DynamicInfo::open(image, info) == DynamicError::Duplicate);
   CHECK(!info.binds_symbolically());
 
-  const Address unsupported[] = {DT_TEXTREL,     DT_REL,
-                                 DT_RELR,        DT_JMPREL,      DT_PLTREL,
-                                 DT_PLTRELSZ,    DT_AUDIT,       DT_DEPAUDIT,
-                                 DT_TLSDESC_PLT, DT_TLSDESC_GOT, 0x70000001};
+  const Address jump_tags[] = {DT_JMPREL, DT_PLTREL, DT_PLTRELSZ, DT_PLTGOT};
+  for (Address tag : jump_tags) {
+    DynamicFixture input;
+    input.put(input.at(DT_CHECKSUM), 8, tag);
+    CHECK(ElfImage::open_file(input.view(), ImageRole::SharedObject, bias, page,
+                              image) == ElfError::None);
+    CHECK(DynamicInfo::open(image, info) == DynamicError::Relocation);
+  }
+  const Address unsupported[] = {DT_TEXTREL,     DT_REL,      DT_RELR,
+                                 DT_AUDIT,       DT_DEPAUDIT, DT_TLSDESC_PLT,
+                                 DT_TLSDESC_GOT, 0x70000001};
   for (Address tag : unsupported) {
     DynamicFixture input;
     input.put(input.at(DT_CHECKSUM), 8, tag);

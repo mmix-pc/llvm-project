@@ -29,6 +29,7 @@ struct SymbolValue {
   Address symbol = 0;
   bool weak_zero = false;
   bool tls = false;
+  bool function = false;
 };
 struct SymbolFailure {
   size_t object = 0;

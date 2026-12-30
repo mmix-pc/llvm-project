@@ -72,7 +72,7 @@ static bool disjoint_destinations(Address *offsets, size_t count, bool sorted,
         high = offset;
     }
     Address last_word = (high - low) / (8 * 64);
-    if (!(combined & 7) && last_word < count) {
+    if (!relas.empty() && !(combined & 7) && last_word < count) {
       for (Address i = 0; i <= last_word; ++i)
         offsets[i] = 0;
       for (size_t i = 0; i < count; ++i) {
@@ -253,9 +253,8 @@ static bool discover(const ElfImage &image, Plan &out) {
     Address address, size;
   };
   static constexpr Tags tags[] = {
-      {DT_STRTAB, DT_STRSZ},
-      {DT_RELA, DT_RELASZ},
-      {DT_VERDEF, DT_VERDEFNUM},
+      {DT_STRTAB, DT_STRSZ},       {DT_RELA, DT_RELASZ},
+      {DT_JMPREL, DT_PLTRELSZ},    {DT_VERDEF, DT_VERDEFNUM},
       {DT_VERNEED, DT_VERNEEDNUM},
   };
   struct Table {
@@ -448,6 +447,10 @@ static bool tag_field(Address tag, DynamicTag &out) {
     FIELD(DT_SONAME, Soname);
     FIELD(DT_RPATH, Rpath);
     FIELD(DT_RUNPATH, Runpath);
+    FIELD(DT_JMPREL, Jmprel);
+    FIELD(DT_PLTRELSZ, Pltrelsz);
+    FIELD(DT_PLTREL, Pltrel);
+    FIELD(DT_PLTGOT, Pltgot);
     FIELD(DT_RELA, Rela);
     FIELD(DT_RELASZ, Relasz);
     FIELD(DT_RELAENT, Relaent);
@@ -514,7 +517,8 @@ bool DynamicInfo::read_symbol(Address index, Elf64_Sym &out) const {
   return true;
 }
 
-bool DynamicInfo::read_relocation(Address index, DynamicRelocation &out) const {
+static bool read_record(Bytes relas, bool big, Address index,
+                        DynamicRelocation &out) {
   if (index >= relas.size() / 24)
     return false;
   const auto *p = relas.data() + index * 24;
@@ -525,6 +529,14 @@ bool DynamicInfo::read_relocation(Address index, DynamicRelocation &out) const {
   out.info = integer(p + 8, 8, big);
   out.addend = integer(p + 16, 8, big);
   return true;
+}
+
+bool DynamicInfo::read_relocation(Address index, DynamicRelocation &out) const {
+  return read_record(relas, big, index, out);
+}
+
+bool DynamicInfo::jump(Address i, DynamicRelocation &out) const {
+  return valid && read_record(jumps, big, i, out);
 }
 
 bool DynamicInfo::debug_entry_offset(Address &offset) const {
@@ -1342,20 +1354,104 @@ DynamicError DynamicInfo::parse(const ElfImage &image,
       {val(DynamicTag::Verneed), verneed.size()},
       {val(DynamicTag::Rela), relas.size()},
   };
+  Address table = val(DynamicTag::Jmprel), slots = val(DynamicTag::Pltgot);
+  Address jump_size = val(DynamicTag::Pltrelsz);
+  Address slot_bytes = ((jump_size / 24) * 8 + 8191) & ~Address(8191);
+  if (has(DynamicTag::Jmprel) || has(DynamicTag::Pltrelsz) ||
+      has(DynamicTag::Pltrel) || has(DynamicTag::Pltgot)) {
+    if (image.role() == ImageRole::Interpreter || !has(DynamicTag::Jmprel) ||
+        !has(DynamicTag::Pltgot) || val(DynamicTag::Pltrel) != DT_RELA ||
+        !jump_size || jump_size % 24 || (table & 7) || (slots & 8191) ||
+        jump_size > ~Address(0) - table || slot_bytes > ~Address(0) - slots)
+      return DynamicError::Relocation;
+    auto conflict = [&](Address start, Address length) {
+      return length && ((start < slots + slot_bytes &&
+                         (start >= slots || length > slots - start)) ||
+                        (start < table + jump_size &&
+                         (start >= table || length > table - start)));
+    };
+    for (auto range : protected_ranges)
+      if (conflict(range.start, range.size))
+        return DynamicError::Relocation;
+    const DynamicTag lifecycle_tags[] = {
+        DynamicTag::PreinitArray, DynamicTag::InitArray, DynamicTag::FiniArray};
+    for (DynamicTag t : lifecycle_tags)
+      if (conflict(val(t), values[slot(t) + 1]))
+        return DynamicError::Relocation;
+    // Runtime bootstrap, cancellation and unwind paths can execute before
+    // adoption or while a loader session is already interrupted.
+    if (has(DynamicTag::Soname)) {
+      Bytes name;
+      if (!read_string(val(DynamicTag::Soname), name))
+        return DynamicError::String;
+      auto named = [&](const auto &text) {
+        return equal(name, {reinterpret_cast<const unsigned char *>(text),
+                            sizeof(text) - 1});
+      };
+      eager_runtime = named("libc.so.1") || named("libunwind.so.1") ||
+                      named("libc++abi.so.1") || named("libc++.so.1");
+    }
+    bool ro = false, rw = false;
+    for (unsigned i = 0; i != header->e_phnum; ++i) {
+      Elf64_Phdr p;
+      if (!image.program_header(i, p))
+        return DynamicError::Image;
+      if ((p.p_type == PT_GNU_RELRO || p.p_type == PT_TLS) &&
+          conflict(p.p_vaddr, p.p_memsz))
+        return DynamicError::Relocation;
+      if (p.p_type != PT_LOAD)
+        continue;
+      auto covers = [&](Address start, Address length) {
+        return start >= p.p_vaddr && length <= p.p_filesz &&
+               start - p.p_vaddr <= p.p_filesz - length;
+      };
+      ro |= p.p_flags == PF_R && covers(table, jump_size);
+      rw |= p.p_flags == (PF_R | PF_W) && covers(slots, slot_bytes);
+    }
+    if (!ro || !rw)
+      return DynamicError::Relocation;
+    jumps = input.bytes(table, jump_size);
+    Bytes initial = image.file_backed_bytes(slots, slot_bytes);
+    if (jumps.size() != jump_size || initial.size() != slot_bytes)
+      return DynamicError::Relocation;
+    for (auto b : initial)
+      if (b)
+        return DynamicError::Relocation;
+  }
   // Most relocations stay in a gap between metadata ranges. Remember the
   // inclusive interval of eight-byte destinations proven safe in this parse.
   Address gap_first = 1, gap_last = 0;
   Address writable_first = 1, writable_last = 0;
   const size_t relocation_count = relas.size() / 24;
   bool destinations_sorted = true;
-  Address *destinations = scratch.reserve(relocation_count);
+  const size_t count = jumps.size() / 24;
+  Address *destinations =
+      scratch.reserve(count > relocation_count ? count : relocation_count);
   if (!destinations)
     return DynamicError::Resource;
+  for (size_t i = 0; i < count; ++i) {
+    DynamicRelocation r;
+    Elf64_Sym sym;
+    if (!read_record(jumps, big, i, r) || !is_jump_slot(r.info) || r.addend ||
+        r.offset != slots + 8 * i || !(r.info >> 32) ||
+        !read_symbol(r.info >> 32, sym) ||
+        sym.st_info != ((STB_GLOBAL << 4) | STT_FUNC) ||
+        sym.st_other != STV_DEFAULT || !sym.st_name || !strings[sym.st_name] ||
+        sym.st_shndx == SHN_ABS ||
+        (!versym.empty() &&
+         (integer(versym.data() + (r.info >> 32) * 2, 2, big) & 0x7fff) ==
+             VER_NDX_LOCAL))
+      return DynamicError::Relocation;
+    destinations[i] = (r.info >> 32) * 8;
+  }
+  if (count && !disjoint_destinations(destinations, count, false, {}, big))
+    return DynamicError::Relocation;
   for (Address i = 0; i < relas.size() / 24; ++i) {
     DynamicRelocation r;
     if (!read_relocation(i, r) || !is_supported_dynamic_relocation(r.info))
       return DynamicError::Unsupported;
-    if ((r.info >> 32) >= symbols.size() / 24 ||
+    if (overlaps(r.offset, slots, slot_bytes) ||
+        (r.info >> 32) >= symbols.size() / 24 ||
         (i < val(DynamicTag::Relacount) && !is_relative_relocation(r.info)) ||
         ((r.offset < writable_first || r.offset > writable_last) &&
          !image.writable_relocation_range(r.offset, writable_first,
@@ -1464,7 +1560,9 @@ long DynamicInfo::open_owned(const ElfImage &image, void *owner,
   RelocationScratch scratch;
   DynamicError parsed = out.parse(image, input, scratch);
   long cleanup = scratch.release();
-  if (parsed != DynamicError::None || cleanup) {
+  // A pending lookup may outlive the startup transaction.
+  if (parsed != DynamicError::None || cleanup ||
+      (!captured && !out.jumps.empty())) {
     out.clear();
     return scratch.error ? scratch.error : cleanup ? cleanup : -ENOEXEC;
   }

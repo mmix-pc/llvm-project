@@ -111,6 +111,12 @@ static StartupRelocationError value(const SymbolObject &object,
     if (symbols.resolve(index, r.info >> 32, symbol) != SymbolError::None ||
         symbol.tls)
       return StartupRelocationError::Symbol;
+    if (is_jump_slot(r.info)) {
+      if (!symbol.function)
+        return StartupRelocationError::Symbol;
+      out = symbol.address;
+      return StartupRelocationError::None;
+    }
     base = symbol.address;
   }
   return runtime_relocation_value(r.info, base, r.addend, out)
@@ -153,10 +159,10 @@ relocate_objects(cpp::span<const SymbolObject> objects,
         return {StartupRelocationError::Metadata, i, 0};
     }
     RelocationDestinations destinations(*object.image, writable[i]);
-    for (Address j = 0; j < object.metadata->relocation_count(); ++j) {
+    for (Address j = 0; j < object.metadata->write_count(); ++j) {
       DynamicRelocation r;
       Address resolved;
-      if (!object.metadata->relocation(j, r))
+      if (!object.metadata->write_record(j, r))
         return {StartupRelocationError::Metadata, i, j};
       auto *target = destinations.get(r.offset);
       if (!target)
@@ -190,9 +196,9 @@ relocate_objects(cpp::span<const SymbolObject> objects,
     for (size_t i = 0; i < objects.size(); ++i) {
       const auto &object = objects[i];
       RelocationDestinations destinations(*object.image, writable[i]);
-      for (Address j = 0; j < object.metadata->relocation_count(); ++j) {
+      for (Address j = 0; j < object.metadata->write_count(); ++j) {
         DynamicRelocation r;
-        (void)object.metadata->relocation(j, r);
+        (void)object.metadata->write_record(j, r);
         if (is_relative_relocation(r.info) != (phase == 0))
           continue;
         Address resolved;
@@ -207,7 +213,8 @@ relocate_objects(cpp::span<const SymbolObject> objects,
 static StartupRelocationResult
 relocate(cpp::span<const SymbolObject> objects,
          cpp::span<const cpp::span<const WritableRegion>> writable,
-         const StartupTLSSet *tls, cpp::span<RelocationWrite> scratch = {}) {
+         const StartupTLSSet *tls, cpp::span<RelocationWrite> scratch,
+         Address resolver = 0) {
   StartupSymbols symbols;
   if (StartupSymbols::open(objects, symbols, tls != nullptr) !=
       SymbolError::None)
@@ -217,11 +224,17 @@ relocate(cpp::span<const SymbolObject> objects,
     cpp::span<const SymbolObject> objects;
     RelocationSymbols &symbols;
     const StartupTLSSet *tls;
-  } context{objects, cached, tls};
+    Address resolver;
+  } context{objects, cached, tls, resolver};
   return relocate_objects(
       objects, writable,
       [](void *opaque, size_t i, const DynamicRelocation &r, Address &out) {
         auto &c = *static_cast<Context *>(opaque);
+        if (is_jump_slot(r.info) && c.resolver &&
+            !c.objects[i].metadata->bind_now()) {
+          out = c.resolver;
+          return StartupRelocationError::None;
+        }
         return value(c.objects[i], c.symbols, i, r, out, c.tls);
       },
       &context, scratch);
@@ -238,7 +251,7 @@ StartupRelocationResult
 relocate_startup_tls(cpp::span<const SymbolObject> objects,
                      cpp::span<const cpp::span<const WritableRegion>> writable,
                      const StartupTLSSet &layout, RelocatedTLS &out,
-                     cpp::span<RelocationWrite> scratch) {
+                     cpp::span<RelocationWrite> scratch, Address resolver) {
   out.ready = nullptr;
   if (objects.empty() || layout.generation != 1 || !layout.modules ||
       layout.module_count != objects.size())
@@ -273,7 +286,7 @@ relocate_startup_tls(cpp::span<const SymbolObject> objects,
   if (layout.tp_alignment != alignment || layout.tls_extent != cursor ||
       alignment - 1 > ~Address(0) - cursor)
     return {StartupRelocationError::Value, 0, 0};
-  auto result = relocate(objects, writable, &layout, scratch);
+  auto result = relocate(objects, writable, &layout, scratch, resolver);
   if (result.error == StartupRelocationError::None)
     out.ready = &layout;
   return result;

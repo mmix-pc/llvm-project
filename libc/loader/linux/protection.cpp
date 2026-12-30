@@ -9,12 +9,22 @@
 #include "loader/linux/protection.h"
 #include "hdr/errno_macros.h"
 #include "hdr/sys_mman_macros.h"
+#include "loader/linux/dynamic.h"
 #include "loader/linux/syscall.h"
 #include "loader/linux/target.h"
 #include <sys/syscall.h>
 
 namespace LIBC_NAMESPACE_DECL {
 namespace loader {
+
+// Only a private, fully bound mapping can be sealed. Never reopen RELRO.
+long seal_jump_slots(const ElfImage &image, const DynamicInfo &info) {
+  if (!info.jump_count())
+    return 0;
+  return raw_syscall(SYS_mprotect,
+                     image.load_bias() + info.value(DynamicTag::Pltgot),
+                     info.jump_bytes(), PROT_READ);
+}
 
 long finalize_image_protections(cpp::span<const ElfImage *const> images,
                                 Address page_size, LoadProtections loads) {

@@ -33,6 +33,7 @@ public:
     FileIdentity identity;
     bool identity_known = false;
     Bytes pathname;
+    Address *targets = nullptr;
     Node *parent = nullptr, *scope_next = nullptr, *owned_next = nullptr;
     Edge *edges = nullptr, *edge_tail = nullptr;
     bool scanned = false;
@@ -62,6 +63,8 @@ private:
   bool storage_owned = false, ready = false, relocated = false,
        protected_images = false, initializing = false, initialized = false;
   size_t count = 0;
+  Address bridge = 0;
+  StartupSymbols fixed_symbols;
   StartupTLSSet tls_set{};
   RelocatedTLS tls_ready;
   Node *make_node(long &error);
@@ -95,7 +98,9 @@ public:
   // Explicit lifetime, as for DsoMapping. Failed cleanup blocks reuse and keeps
   // storage alive for retry; all node/edge views are invalid after reset.
   long reset();
-  MapResult relocate();
+  MapResult relocate(Address resolver = 0);
+  Address trampoline() const { return bridge; }
+  Address bind_fixed(Address slot);
   const RelocatedTLS &relocated_tls() const { return tls_ready; }
   // Requires successful relocate(). Failure invalidates the graph and
   // resets owned DSOs, never the borrowed main; cleanup errors remain visible.

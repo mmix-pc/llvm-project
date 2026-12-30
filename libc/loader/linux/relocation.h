@@ -52,16 +52,18 @@ StartupRelocationResult
 relocate_startup_tls(cpp::span<const SymbolObject> objects,
                      cpp::span<const cpp::span<const WritableRegion>> writable,
                      const StartupTLSSet &layout, RelocatedTLS &out,
-                     cpp::span<RelocationWrite> scratch = {});
+                     cpp::span<RelocationWrite> scratch = {},
+                     Address resolver = 0);
 
 // Borrows immutable descriptors and mapped images. Only complete whole-scope
 // relocation grants template-copy readiness; no startup/TP publication occurs.
 class RelocatedTLS {
   const StartupTLSSet *ready = nullptr;
-  friend StartupRelocationResult relocate_startup_tls(
-      cpp::span<const SymbolObject>,
-      cpp::span<const cpp::span<const WritableRegion>>, const StartupTLSSet &,
-      RelocatedTLS &, cpp::span<RelocationWrite>);
+  friend StartupRelocationResult
+  relocate_startup_tls(cpp::span<const SymbolObject>,
+                       cpp::span<const cpp::span<const WritableRegion>>,
+                       const StartupTLSSet &, RelocatedTLS &,
+                       cpp::span<RelocationWrite>, Address);
 
 public:
   const StartupTLSSet *modules() const { return ready; }

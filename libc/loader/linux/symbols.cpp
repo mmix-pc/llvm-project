@@ -46,7 +46,13 @@ SymbolError StartupSymbols::definition(size_t object, Address index,
         (function && !is_aligned_entry(address)))
       return SymbolError::Address;
   }
-  out = {address, object, index, false};
+  out = {address,
+         object,
+         index,
+         false,
+         false,
+         symbol.st_shndx != SHN_ABS && (symbol.st_info & 15) == STT_FUNC &&
+             address != 0};
   return SymbolError::None;
 }
 

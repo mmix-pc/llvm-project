@@ -47,6 +47,10 @@ enum class DynamicTag {
   Relasz,
   Relaent,
   Relacount,
+  Jmprel,
+  Pltrelsz,
+  Pltrel,
+  Pltgot,
   Init,
   Fini,
   InitArray,
@@ -70,6 +74,10 @@ enum class DynamicTag {
 };
 static_assert(static_cast<unsigned>(DynamicTag::Count) <= 64);
 
+inline bool is_jump_slot(Address info) {
+  return static_cast<Elf64_Word>(info) == 51; // R_MMIX_JUMP_SLOT
+}
+
 struct DynamicRelocation {
   Address offset, info, addend; // addend retains the signed ELF bit pattern.
 };
@@ -87,13 +95,13 @@ class DynamicInfo {
 
   Address values[static_cast<unsigned>(DynamicTag::Count)];
   Address seen = 0, needed_size = 0;
-  Bytes dynamic, strings, symbols, relas, sysv, gnu, arrays[3];
+  Bytes dynamic, strings, symbols, relas, jumps, sysv, gnu, arrays[3];
   struct {
     Elf64_Word buckets, first_symbol, bloom_mask, bloom_shift;
   } gnu_layout;
   Bytes versym, verdef, verneed;
   bool big = true, valid = false;
-  bool tls_required = false, stable = false;
+  bool tls_required = false, stable = false, eager_runtime = false;
   const ElfImage *source = nullptr;
 
   using Allocate = long (*)(void *, size_t, void *&);
@@ -152,7 +160,27 @@ public:
     return has(tag) ? values[static_cast<unsigned>(tag)] : 0;
   }
   Address symbol_count() const { return valid ? symbols.size() / 24 : 0; }
+  bool bind_now() const {
+    return eager_runtime || has(DynamicTag::BindNow) ||
+           (value(DynamicTag::Flags) & DF_BIND_NOW) ||
+           (value(DynamicTag::Flags1) & DF_1_NOW);
+  }
+  Address jump_count() const { return valid ? jumps.size() / 24 : 0; }
+  bool slot_index(Address bias, Address pointer, size_t &i) const {
+    Address offset = pointer - bias - value(DynamicTag::Pltgot);
+    i = offset / 8;
+    return !(offset & 7) && i < jump_count();
+  }
+  Address jump_bytes() const {
+    return (jump_count() * 8 + 8191) & ~Address(8191);
+  }
   Address relocation_count() const { return valid ? relas.size() / 24 : 0; }
+  Address write_count() const { return relocation_count() + jump_count(); }
+  bool write_record(Address i, DynamicRelocation &out) const {
+    Address n = relocation_count();
+    return i < n ? relocation(i, out) : jump(i - n, out);
+  }
+  bool jump(Address i, DynamicRelocation &out) const;
   Address needed_count() const { return valid ? needed_size : 0; }
   bool string(Address offset, Bytes &out) const {
     return valid && read_string(offset, out);

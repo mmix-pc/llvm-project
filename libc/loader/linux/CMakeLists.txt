@@ -213,7 +213,7 @@ add_object_library(
   protection
   SRCS protection.cpp
   HDRS protection.h
-  DEPENDS .elf .mmix.target .mmix.syscall libc.hdr.errno_macros
+  DEPENDS .dynamic .elf .mmix.target .mmix.syscall libc.hdr.errno_macros
     libc.hdr.sys_mman_macros libc.include.sys_syscall
   COMPILE_OPTIONS ${LIBC_LOADER_COMPILE_OPTIONS}
 )

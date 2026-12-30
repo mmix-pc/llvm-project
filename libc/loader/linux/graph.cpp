@@ -285,7 +285,7 @@ MapResult StartupGraph::build(const ElfImage &main, const FileIdentity *identity
   return {0, 0};
 }
 
-MapResult StartupGraph::relocate() {
+MapResult StartupGraph::relocate(Address resolver) {
   if (!ready)
     return {-EINVAL, 0};
   if (relocated)
@@ -309,10 +309,10 @@ MapResult StartupGraph::relocate() {
   for (Node *node = head; node; node = node->scope_next, ++index) {
     const ElfImage *image = node->image();
     new (objects + index) SymbolObject{image, node->metadata()};
-    if (node->metadata()->relocation_count() >
+    if (node->metadata()->write_count() >
         __SIZE_MAX__ / sizeof(RelocationWrite) - relocation_count)
       return {-EOVERFLOW, reset()};
-    relocation_count += node->metadata()->relocation_count();
+    relocation_count += node->metadata()->write_count();
     unsigned phnum = image->header()->e_phnum;
     error = arena.allocate(phnum * sizeof(WritableRegion),
                            alignof(WritableRegion), storage);
@@ -357,11 +357,27 @@ MapResult StartupGraph::relocate() {
               : 0;
   if (error)
     return {error, reset()};
-  if (relocate_startup_tls({objects, count}, {writes, count}, tls_set,
-                           tls_ready,
-                           {static_cast<RelocationWrite *>(storage),
-                            relocation_count}).error !=
-      StartupRelocationError::None)
+  if (resolver && StartupSymbols::open({objects, count}, fixed_symbols, true) !=
+                      SymbolError::None)
+    return {-ENOEXEC, reset()};
+  bridge = resolver;
+  for (Node *node = head; bridge && node; node = node->scope_next) {
+    const auto &info = *node->metadata();
+    if (!info.jump_count() || info.bind_now())
+      continue;
+    void *memory;
+    error = arena.allocate(info.jump_count() * sizeof(Address),
+                           alignof(Address), memory);
+    if (error)
+      return {error, reset()};
+    node->targets = static_cast<Address *>(memory);
+    for (size_t i = 0; i < info.jump_count(); ++i)
+      new (node->targets + i) Address(0);
+  }
+  if (relocate_startup_tls(
+          {objects, count}, {writes, count}, tls_set, tls_ready,
+          {static_cast<RelocationWrite *>(storage), relocation_count}, bridge)
+          .error != StartupRelocationError::None)
     return {-ENOEXEC, reset()};
   relocated = true;
   return {0, 0};
@@ -387,6 +403,13 @@ MapResult StartupGraph::finalize_protections() {
                                     LoadProtections::PreserveMappedDSOs);
   if (error)
     return {error, reset()};
+  for (Node *node = head; node; node = node->scope_next) {
+    if (node->targets)
+      continue;
+    error = seal_jump_slots(*node->image(), *node->metadata());
+    if (error)
+      return {error, reset()};
+  }
   protected_images = true;
   return {0, 0};
 }
