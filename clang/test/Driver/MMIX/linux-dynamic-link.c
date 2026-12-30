@@ -38,7 +38,7 @@
 // RUN: %clang --target=mmix-unknown-linux -fPIC -fno-unwind-tables -fno-asynchronous-unwind-tables -shared -nostdlib %t/consumer.c %t/provider.so -o %t/consumer.so
 // RUN: llvm-readobj -r %t/consumer.so | FileCheck %s --check-prefix=GOT
 // RUN: %clang --target=mmix-unknown-linux -shared -nostdlib -Wl,-z,lazy %t/provider.o -o %t/lazy
-// RUN: llvm-readobj --dynamic-table %t/lazy | FileCheck %s --check-prefix=EAGER
+// RUN: llvm-readobj --dynamic-table %t/lazy | FileCheck %s --check-prefix=LAZY
 // RUN: %clang --target=mmix-unknown-linux --sysroot=%t/missing -resource-dir %t/missing-resource -shared -nostdlib -### %t/provider.o 2>&1 | FileCheck %s --check-prefix=RAW --implicit-check-not=crt1 --implicit-check-not=libclang_rt
 // RUN: not %clang --target=mmix-unknown-linux -pie -nostdlib -e missing %t/main.o %t/provider.so -o %t/bad 2>&1 | FileCheck %s --check-prefix=ENTRY
 // RUN: not %clang --target=mmix-unknown-linux -pie -nostdlib -e entry %t/main.o -o %t/missing 2>&1 | FileCheck %s --check-prefix=UNDEFINED
@@ -64,7 +64,9 @@
 // UNDEFINED: undefined symbol: external
 // GENERIC: error: the clang compiler does not support 'shared linking for MMIX'
 // GOT: R_MMIX_GLOB_DAT external 0x0
-// EAGER: FLAGS{{.*}}BIND_NOW
+// LAZY-NOT: BIND_NOW
+// LAZY-NOT: JMPREL
+// LAZY: NULL
 // RAW: "-m" "elf64mmix_linux" "-shared"
 
 //--- provider.s

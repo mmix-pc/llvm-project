@@ -3,13 +3,13 @@
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/main.s -o %t/main.o
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/provider.s -o %t/provider.o
 # RUN: ld.lld -m elf64mmix_linux -shared -soname libprovider.so %t/provider.o -o %t/provider.so
-# RUN: ld.lld -m elf64mmix_linux --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.so -o %t/exec
+# RUN: ld.lld -m elf64mmix_linux -z now --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.so -o %t/exec
 # RUN: %python %t/check.py %t/exec 2
-# RUN: ld.lld -m elf64mmix_linux -pie --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.so -o %t/pie
+# RUN: ld.lld -m elf64mmix_linux -z now -pie --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.so -o %t/pie
 # RUN: %python %t/check.py %t/pie 3
-# RUN: ld.lld -m elf64mmix_linux -pie -s --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.so -o %t/stripped
+# RUN: ld.lld -m elf64mmix_linux -z now -pie -s --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.so -o %t/stripped
 # RUN: %python %t/check.py %t/stripped 3
-# RUN: ld.lld -m elf64mmix_linux -pie --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.o -o %t/self-contained
+# RUN: ld.lld -m elf64mmix_linux -z now -pie --dynamic-linker=/lib/ld-llvm-mmix.so.1 -e start %t/main.o %t/provider.o -o %t/self-contained
 # RUN: llvm-readobj --file-headers --dynamic-table %t/self-contained | FileCheck %s --check-prefix=SELF
 # RUN: not ld.lld -m elf64mmix_linux -pie %t/main.o %t/provider.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=INTERP
 # RUN: not ld.lld -m elf64mmix_linux --dynamic-linker=relative %t/main.o %t/provider.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=INTERP

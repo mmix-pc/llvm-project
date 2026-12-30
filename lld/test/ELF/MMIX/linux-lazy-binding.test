@@ -1,0 +1,157 @@
+# REQUIRES: mmix
+# RUN: split-file %s %t
+# RUN: %python %t/check.py %t
+
+#--- calls.s
+.text
+.p2align 3
+.type ext,@function
+.globl caller
+.type caller,@function
+caller:
+ GETA r249, .Llit
+ JMP .Lload
+ .p2align 3,0
+.Llit:
+ .mmix_call_pc64 ext
+ .long 0
+.Lload:
+ LDOU r250,r249,0
+ LDOU r255,r249,r250
+ PUSHGO r31,r255,0
+#--- def.s
+.text
+.globl ext
+.type ext,@function
+ext: POP 0,0
+#--- check.py
+from pathlib import Path
+import subprocess
+import struct
+import sys
+
+root = Path(sys.argv[1])
+source = (root / 'calls.s').read_text()
+ld = ['ld.lld', '-m', 'elf64mmix_linux', '--threads=1', '--fatal-warnings']
+def assemble(text, name):
+    obj = root / name
+    subprocess.run(['llvm-mc', '-triple=mmix-unknown-linux', '-filetype=obj',
+                    '-o', obj], input=text, text=True, check=True)
+    return obj
+
+def link(args, reject=''):
+    out = root / 'out'
+    out.unlink(missing_ok=True)
+    r = subprocess.run(args + ['-o', out], capture_output=True, text=True)
+    if reject:
+        assert r.returncode > 0 and reject in r.stderr and not out.exists(), r
+    else:
+        assert r.returncode == 0, r
+    return out
+
+def fields(blob, fmt, offset):
+    return struct.unpack_from('>' + fmt, blob, offset)
+
+def sections(blob):
+    shoff, = fields(blob, 'Q', 40)
+    count, names = fields(blob, 'HH', 60)
+    headers = [fields(blob, 'IIQQQQIIQQ', shoff + i*64) for i in range(count)]
+    strings = blob[headers[names][4]:]
+    return {strings[h[0]:].split(b'\0')[0]: h for h in headers}
+
+definition = assemble((root / 'def.s').read_text(), 'def.o')
+for pad in ('', ' SWYM 0,0,0\n'):
+    obj = assemble(source.replace('caller:\n', 'caller:\n' + pad), 'call.o')
+    intermediate = link(ld + ['-r', obj]).rename(root / 'partial.o')
+    rel = subprocess.check_output(['llvm-readelf', '-rs', intermediate], text=True)
+    assert 'R_MMIX_CALL_PC64' in rel and 'FUNC' in rel, rel
+    for flags in ([], ['now'], ['lazy'], ['now','lazy'], ['lazy','now']):
+        for local in (False, True):
+            cmd = ld + ['--no-relax', '--gc-sections', '--icf=all', '-shared', intermediate]
+            if local:
+                cmd += ['-Bsymbolic-functions', definition]
+            out = link(cmd + ['-z' + f for f in flags])
+            text = subprocess.check_output(['llvm-readelf', '-drS', out], text=True)
+            now = flags[-1:] == ['now']
+            lazy = not now and not local
+            assert ('BIND_NOW' in text) == now, text
+            assert text.count('R_MMIX_JUMP_SLOT') == int(lazy), text
+            assert text.count('R_MMIX_GLOB_DAT') == int(not lazy and not local), text
+            for tag in ['(JMPREL)', '(PLTREL)', '(PLTRELSZ)', '(PLTGOT)']:
+                assert (tag in text) == lazy, text
+            assert ' .plt ' not in text
+            blob = out.read_bytes()
+            sec = sections(blob)
+            t = sec[b'.text']
+            p = t[4] + (16 if pad else 8)
+            delta, a,b,c,d = fields(blob, 'qIIII', p)
+            assert d == 0xbf1fff00
+            assert fields(blob,'I',p-(8 if pad else 4))[0] == 0xf0000004 + bool(pad) - lazy
+            addr = t[3]+p-t[4]+delta
+            if lazy:
+                assert (a,b,c) == (0x8ffaf900, 0x8efff9fa, 0xfc000003)
+                got = sec[b'.got.plt']
+                assert got[5] == 8192 and addr == got[3] and addr % 8192 == 0
+                assert not any(blob[got[4]:got[4]+8192])
+                off, info, add = fields(blob,'QQq',sec[b'.rela.plt'][4])
+                assert off == addr and info >> 32 and info & 0xffffffff == 51 and not add
+            else:
+                assert (a,b,c) == (0,0x8ffaf900,0x22fff9fa if local else 0x8efff9fa)
+                assert addr == (t[3]+p-t[4]+24 if local else sec[b'.got'][3])
+    link(ld + ['-static','-e','caller', obj, definition])
+    link(['ld.lld','-m','elf64mmix',obj,definition], 'R_MMIX_CALL_PC64')
+
+# SUBALIGN controls placement. The loader still protects whole 8 KiB pages.
+script = root / 'slots.ld'
+def slot_script(align, address=''):
+    script.write_text(f'SECTIONS {{ .got.plt {address} : SUBALIGN({align}) '
+                      '{ *(.got.plt) } } INSERT BEFORE .data;\n')
+
+for count, size in [(1, 8192), (1024, 8192), (1025, 16384)]:
+    calls = ''.join(source.replace('caller', f'caller{i}')
+                          .replace(' ext', f' ext{i}').replace('.L', f'.L{i}')
+                    for i in range(count))
+    slots = assemble(calls + '\n.data\n.byte 42\n', 'slots.o')
+    cmd = ld + ['-shared', '-z', 'lazy', '-T', script, slots]
+    for align in (8, 16384):
+        slot_script(align)
+        blob = link(cmd).read_bytes()
+        sec = sections(blob)
+        addr, offset, length = sec[b'.got.plt'][3:6]
+        assert sec[b'.rela.plt'][5] == 24 * count
+        assert addr % max(8192, align) == 0 and length == size
+        assert not any(blob[offset:offset+size])
+        assert sec[b'.data'][3] >= addr + size
+    if count == 1:
+        slot_script(8, '0x6008')
+        link(cmd, 'invalid MMIX Linux lazy binding layout')
+
+# A lazy DSO is also a valid dependency of an eager consumer.
+dso = link(ld + ['-shared', '-z', 'lazy', obj]).rename(root / 'lazy.so')
+link(ld + ['-shared', definition, dso])
+bad = dso.read_bytes().replace(struct.pack('>QQ',20,7),struct.pack('>QQ',20,17))
+dso.write_bytes(bad)
+link(ld + ['-shared', definition, dso], 'invalid MMIX Linux jump table metadata')
+
+for old,new in [('r249, .Llit','r248, .Llit'),('.long 0','.long 1'),
+                ('PUSHGO r31,r255,0',''),('r250,r249,0','r250,r249,1')]:
+    link(ld + ['-shared', assemble(source.replace(old,new),'bad.o')], 'invalid R_MMIX_CALL_PC64')
+bad = source.replace('.long 0', '.long ext')
+link(ld + ['-shared', assemble(bad,'overlap.o')], 'overlaps MMIX call')
+
+# Check that the MMIX default does not affect other emulations.
+x86 = root / 'x86.o'
+subprocess.run(['yaml2obj', root / 'x86.yaml', '-o', x86], check=True)
+for flags in ([], ['now'], ['lazy'], ['now','lazy'], ['lazy','now']):
+    out = link(['ld.lld','-shared',x86] + ['-z'+s for s in flags])
+    tags = subprocess.check_output(['llvm-readelf','-d',out], text=True)
+    assert ('BIND_NOW' in tags) == (flags[-1:] == ['now']), tags
+
+#--- x86.yaml
+--- !ELF
+FileHeader:
+  Class: ELFCLASS64
+  Data: ELFDATA2LSB
+  Type: ET_REL
+  Machine: EM_X86_64
+...

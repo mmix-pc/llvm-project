@@ -2,13 +2,13 @@
 # RUN: split-file %s %t
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/definitions.s -o %t/definitions.o
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/references.s -o %t/references.o
-# RUN: ld.lld -m elf64mmix_linux -shared --hash-style=gnu -soname libsample.so %t/definitions.o %t/references.o -o %t/sample.so
+# RUN: ld.lld -m elf64mmix_linux -z now -shared --hash-style=gnu -soname libsample.so %t/definitions.o %t/references.o -o %t/sample.so
 # RUN: llvm-readobj --file-headers --dynamic-table --relocations %t/sample.so | FileCheck %s
 # RUN: llvm-objdump -s -j .refs %t/sample.so | FileCheck %s --check-prefix=DUMP
 # RUN: %python %t/check.py %t/sample.so
-# RUN: ld.lld -m elf64mmix_linux -shared --hash-style=sysv -soname libsample.so -s %t/definitions.o %t/references.o -o %t/stripped.so
+# RUN: ld.lld -m elf64mmix_linux -z now -shared --hash-style=sysv -soname libsample.so -s %t/definitions.o %t/references.o -o %t/stripped.so
 # RUN: %python %t/check.py %t/stripped.so
-# RUN: ld.lld -m elf64mmix_linux -shared --no-apply-dynamic-relocs -soname libsample.so %t/definitions.o %t/references.o -o %t/no-addends.so
+# RUN: ld.lld -m elf64mmix_linux -z now -shared --no-apply-dynamic-relocs -soname libsample.so %t/definitions.o %t/references.o -o %t/no-addends.so
 # RUN: %python %t/check.py %t/no-addends.so
 # CHECK: Type: SharedObject
 # CHECK: Entry: 0x0

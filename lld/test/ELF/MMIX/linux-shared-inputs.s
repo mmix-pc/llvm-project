@@ -13,7 +13,7 @@
 # RUN: not ld.lld -shared %t/consumer.o %t/provider.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=GENERIC
 # RUN: not ld.lld -m elf64mmix_linux %t/consumer.o %t/provider.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=STATIC
 # RUN: %python %t/mutate.py %t/provider.so %t
-# RUN: not ld.lld -m elf64mmix_linux -shared %t/empty.o %t/plt.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=TAG
+# RUN: not ld.lld -m elf64mmix_linux -shared %t/empty.o %t/plt.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=PLT
 # RUN: not ld.lld -m elf64mmix_linux -shared %t/empty.o %t/rel.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=TAG
 # RUN: not ld.lld -m elf64mmix_linux -shared %t/empty.o %t/relr.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=TAG
 # RUN: not ld.lld -m elf64mmix_linux -shared %t/empty.o %t/tlsdesc.so -o /dev/null 2>&1 | FileCheck %s --check-prefix=TAG
@@ -51,6 +51,7 @@
 # IFUNC: MMIX Linux does not support IFUNC symbols
 # UNIQUE: MMIX Linux does not support GNU_UNIQUE symbols
 # SEMANTICS: unsupported MMIX Linux DT_FLAGS
+# PLT: invalid MMIX Linux jump table metadata
 # TAG: unsupported MMIX Linux dynamic tag
 # VERSION: incomplete MMIX Linux version metadata
 # FLAGS1: unsupported MMIX Linux DT_FLAGS_1

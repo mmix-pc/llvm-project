@@ -183,6 +183,7 @@ unsigned getRelocationFieldSize(RelType type) {
     return 4;
   case R_MMIX_64:
   case R_MMIX_PC_64:
+  case R_MMIX_CALL_PC64:
   case R_MMIX_GOT_PC64:
   case R_MMIX_GOTTPREL_PC64:
   case R_MMIX_TLSGD_PC64:
@@ -423,6 +424,10 @@ MMIX::MMIX(Ctx &ctx) : TargetInfo(ctx) {
     defaultMaxPageSize = defaultCommonPageSize = linuxPageSize;
     relativeRel = R_MMIX_RELATIVE;
     gotRel = R_MMIX_GLOB_DAT;
+    pltRel = R_MMIX_JUMP_SLOT;
+    gotPltHeaderEntriesNum = 0;
+    // Keep mutable call slots on whole pages outside eager RELRO.
+    gotPltSectionAlign = linuxPageSize;
     tlsGotRel = R_MMIX_TPOFF64;
     tlsModuleIndexRel = R_MMIX_DTPMOD64;
     tlsOffsetRel = R_MMIX_DTPOFF64;
@@ -469,9 +474,6 @@ MMIX::MMIX(Ctx &ctx) : TargetInfo(ctx) {
     // Relocation protection operates on whole Linux pages, including the
     // boundary between RELRO and ordinary mutable data.
     ctx.arg.zSeparate = SeparateSegmentKind::Loadable;
-    // Dynamic images use eager GOT binding; neither a PLT nor a lazy resolver
-    // is part of this ABI. Emit both hash tables for all supported consumers.
-    ctx.arg.zNow = true;
     ctx.arg.sysvHash = ctx.arg.gnuHash = true;
     if (ctx.arg.shared) {
       // An explicit entry does not identify a process interpreter. Its
@@ -546,6 +548,12 @@ void MMIX::validateSharedInput(SharedFile &file) const {
     return;
   }
   std::optional<uint64_t> versym, verdef, verdefnum, verneed, verneednum;
+  std::optional<uint64_t> jmprel, pltrel, pltrelsz, pltgot;
+  auto recordJump = [&](std::optional<uint64_t> &tag, uint64_t value) {
+    if (tag)
+      ErrAlways(ctx) << &file << ": duplicate MMIX Linux jump table tag";
+    tag = value;
+  };
   auto recordVersion = [&](std::optional<uint64_t> &tag, uint64_t value) {
     if (tag)
       ErrAlways(ctx) << &file << ": duplicate MMIX Linux version tag";
@@ -554,12 +562,29 @@ void MMIX::validateSharedInput(SharedFile &file) const {
   for (const ELF64BE::Dyn &entry : *entries) {
     switch (entry.d_tag) {
     case DT_NULL:
+      if ((jmprel || pltrel || pltrelsz || pltgot) &&
+          (!jmprel || (*jmprel & 7) || pltrel != DT_RELA || !pltrelsz ||
+           !*pltrelsz || *pltrelsz % sizeof(ELF64BE::Rela) || !pltgot ||
+           *pltgot % linuxPageSize))
+        ErrAlways(ctx) << &file << ": invalid MMIX Linux jump table metadata";
       if (verdef.has_value() != verdefnum.has_value() ||
           verneed.has_value() != verneednum.has_value() ||
           ((verdef || verneed) && !versym) || (verdefnum && !*verdefnum) ||
           (verneednum && !*verneednum))
         ErrAlways(ctx) << &file << ": incomplete MMIX Linux version metadata";
       return;
+    case DT_JMPREL:
+      recordJump(jmprel, entry.d_un.d_val);
+      break;
+    case DT_PLTREL:
+      recordJump(pltrel, entry.d_un.d_val);
+      break;
+    case DT_PLTRELSZ:
+      recordJump(pltrelsz, entry.d_un.d_val);
+      break;
+    case DT_PLTGOT:
+      recordJump(pltgot, entry.d_un.d_val);
+      break;
     case DT_VERSYM:
       recordVersion(versym, entry.d_un.d_val);
       break;
@@ -638,6 +663,23 @@ void MMIX::initTargetSpecificSections() {
           validateInputRelocations(*section);
 }
 
+// A call marker grants ownership of the entire block to the final link.
+// Check the bytes before any relocation can change them, including for -r.
+static unsigned callPrefix(ArrayRef<uint8_t> bytes, uint64_t off) {
+  if (off < 8 || (off & 7) || off > bytes.size() || bytes.size() - off < 24)
+    return 0;
+  const uint8_t *p = bytes.data() + off;
+  if (read64be(p) || read32be(p + 8) || read32be(p + 12) != 0x8ffaf900 ||
+      read32be(p + 16) != 0x8efff9fa || read32be(p + 20) != 0xbf1fff00)
+    return 0;
+  if (read32be(p - 8) == 0xf4f90002 && read32be(p - 4) == 0xf0000004)
+    return 8;
+  if (off >= 12 && read32be(p - 12) == 0xf4f90003 &&
+      read32be(p - 8) == 0xf0000005 && !read32be(p - 4))
+    return 12;
+  return 0;
+}
+
 void MMIX::validateInputRelocations(InputSectionBase &sec) const {
   RelsOrRelas<ELF64BE> relocs = sec.relsOrRelas<ELF64BE>();
   if (relocs.areRelocsRel() || relocs.areRelocsCrel()) {
@@ -646,8 +688,28 @@ void MMIX::validateInputRelocations(InputSectionBase &sec) const {
   }
 
   ArrayRef<uint8_t> contents = sec.content();
+  SmallVector<std::pair<uint64_t, uint64_t>, 0> blocks;
   for (const ELF64BE::Rela &rela : relocs.relas) {
     RelType type = rela.getType(false);
+    if (type == R_MMIX_CALL_PC64) {
+      uint64_t off = rela.r_offset;
+      unsigned prefix = callPrefix(contents, off);
+      auto syms = sec.getFile<ELF64BE>()->getELFSyms<ELF64BE>();
+      unsigned index = rela.getSymbol(false);
+      if (!prefix || !(sec.flags & SHF_EXECINSTR) || !(sec.flags & SHF_ALLOC) ||
+          sec.type != SHT_PROGBITS || sec.addralign < 8 || rela.r_addend ||
+          index >= syms.size() || syms[index].getType() != STT_FUNC) {
+        Err(ctx) << &sec << ": invalid R_MMIX_CALL_PC64 template at offset "
+                 << off;
+        continue;
+      }
+      // The first declaration may come from bitcode or an untyped
+      // address reference. Only a typed call input can refine it here.
+      Symbol &callee = sec.getFile<ELF64BE>()->getSymbol(index);
+      if (callee.isUndefined() && callee.type == STT_NOTYPE)
+        callee.type = STT_FUNC;
+      blocks.emplace_back(off - prefix, off + 24);
+    }
     if (type == R_MMIX_NONE)
       continue;
     // Final TLS admission belongs to the live relocation scan, after GC.
@@ -682,6 +744,25 @@ void MMIX::validateInputRelocations(InputSectionBase &sec) const {
                  << " requires a complete aligned 8-byte literal in an "
                     "allocated file-backed section";
     }
+  }
+  if (blocks.empty())
+    return;
+  llvm::sort(blocks);
+  for (size_t i = 1; i != blocks.size(); ++i)
+    if (blocks[i].first < blocks[i - 1].second)
+      Err(ctx) << &sec << ": overlapping MMIX call templates";
+  for (const auto &rela : relocs.relas) {
+    RelType type = rela.getType(false);
+    if (type == R_MMIX_NONE || type == R_MMIX_CALL_PC64)
+      continue;
+    uint64_t off = rela.r_offset;
+    auto it = llvm::partition_point(blocks,
+                                    [off](auto b) { return b.second <= off; });
+    auto seq = getRelaxationSequence(type);
+    unsigned width =
+        seq ? seq->size : std::max(4u, getRelocationFieldSize(type));
+    if (it != blocks.end() && (off >= it->first || it->first - off < width))
+      Err(ctx) << &sec << ": relocation overlaps MMIX call template";
   }
 }
 
@@ -1128,6 +1209,7 @@ RelExpr MMIX::getRelExpr(RelType type, const Symbol &s,
       s.isPreemptible && (!s.isDefined() || ctx.arg.shared);
   if (isLinux()) {
     switch (type) {
+    case R_MMIX_JUMP_SLOT:
     case R_MMIX_RELATIVE:
     case R_MMIX_GLOB_DAT:
     case R_MMIX_DTPMOD64:
@@ -1177,6 +1259,18 @@ RelExpr MMIX::getRelExpr(RelType type, const Symbol &s,
     default:
       break;
     }
+  }
+  if (type == R_MMIX_CALL_PC64) {
+    if (!isLinux() || !s.isFunc()) {
+      Err(ctx) << getErrorLoc(ctx, loc)
+               << "R_MMIX_CALL_PC64 requires a Linux function symbol: " << &s;
+      return R_NONE;
+    }
+    if (!isPreemptible && s.isDefined())
+      return R_PC;
+    if (ctx.arg.zNow || s.isWeak() || !isDynamicOutput() || !isPreemptible)
+      return R_GOT_PC;
+    return R_GOTPLT_PC;
   }
   if (type == R_MMIX_GOT_PC64) {
     if (!isLinux()) {
@@ -1697,6 +1791,14 @@ void MMIX::relocateAlloc(InputSection &sec, uint8_t *buf) const {
       uint64_t target;
       bool pcRelative = true;
       switch (rel.type) {
+      case R_MMIX_CALL_PC64:
+        if (rel.expr == R_GOTPLT_PC)
+          target = rel.sym->getGotPltVA(ctx);
+        else if (rel.expr == R_GOT_PC)
+          target = rel.sym->getGotVA(ctx);
+        else
+          target = rel.sym->getVA(ctx);
+        break;
       case R_MMIX_PC_64:
         target = rel.sym->getVA(ctx);
         break;
@@ -2102,8 +2204,26 @@ void MMIX::validateDynamicRelocations() const {
   for (size_t i = 1; i < places.size(); ++i)
     if (places[i] - places[i - 1] < 8)
       Err(ctx) << "overlapping MMIX Linux dynamic relocation targets";
-  if (ctx.in.relaPlt->isNeeded())
-    Err(ctx) << "MMIX Linux does not support PLT or copy relocations";
+  if (ctx.in.relaPlt->isNeeded()) {
+    const auto &got = *ctx.in.gotPlt;
+    const auto &table = *ctx.in.relaPlt;
+    auto *slots = got.getParent();
+    auto *records = table.getParent();
+    if (!slots || !records || !slots->ptLoad || !records->ptLoad ||
+        slots->ptLoad->p_flags != (PF_R | PF_W) || slots->relro ||
+        records->ptLoad->p_flags != PF_R || got.getVA() % linuxPageSize ||
+        got.getSize() != slots->size || table.getSize() != records->size ||
+        table.getVA() % 8 || ctx.arg.zNow)
+      Err(ctx) << "invalid MMIX Linux lazy binding layout";
+    uint64_t offset = 0;
+    for (const auto &rel : table.relocs) {
+      if (rel.type != R_MMIX_JUMP_SLOT || rel.inputSec != &got ||
+          rel.offsetInSec != offset || rel.addend || !rel.needsDynSymIndex() ||
+          !rel.sym->isFunc())
+        Err(ctx) << "invalid MMIX Linux jump relocation";
+      offset += 8;
+    }
+  }
 }
 
 void MMIX::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
@@ -2159,6 +2279,19 @@ void MMIX::relocate(uint8_t *loc, const Relocation &rel, uint64_t val) const {
   case R_MMIX_PC_32:
     checkMMIXBitfield(ctx, loc, val, 32, rel);
     write32be(loc, val);
+    return;
+  case R_MMIX_CALL_PC64:
+    if (rel.expr == R_GOTPLT_PC) {
+      // Move both loads one instruction earlier to fence the target load.
+      uint8_t *jump = loc - (read32be(loc - 4) ? 4 : 8);
+      write32be(jump, read32be(jump) - 1);
+      write32be(loc + 8, 0x8ffaf900);
+      write32be(loc + 12, 0x8efff9fa);
+      write32be(loc + 16, 0xfc000003); // SYNC 3
+    } else if (rel.expr == R_PC) {
+      write32be(loc + 16, 0x22fff9fa); // ADDU r255,r249,r250
+    }
+    write64be(loc, val);
     return;
   case R_MMIX_64:
   case R_MMIX_PC_64:

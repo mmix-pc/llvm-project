@@ -14,8 +14,8 @@
 # RUN: not ld.lld -m elf64mmix_linux -shared %t/unique.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=UNIQUE
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/unwind.s -o %t/unwind.o
 # RUN: not ld.lld -m elf64mmix_linux -shared %t/unwind.o -o /dev/null 2>&1 | FileCheck %s --check-prefix=UNWIND
-# CHECK-DAG: FLAGS {{.*}}BIND_NOW
-# CHECK-DAG: FLAGS_1 {{.*}}NOW NODELETE
+# CHECK-NOT: BIND_NOW
+# CHECK-DAG: FLAGS_1 {{.*}}NODELETE
 # CHECK-DAG: RUNPATH {{.*}}/lib/private
 # CHECK-DAG: INIT_ARRAY {{.*}}0x
 # CHECK-DAG: INIT_ARRAYSZ {{.*}}8

@@ -3,7 +3,7 @@
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/refs.s -o %t/refs.o
 # RUN: llvm-mc -triple=mmix-unknown-linux -filetype=obj %t/provider.s -o %t/provider.o
 # RUN: ld.lld -m elf64mmix_linux -shared -soname libtls.so %t/provider.o -o %t/libtls.so
-# RUN: ld.lld -m elf64mmix_linux -shared %t/refs.o %t/libtls.so -o %t/shared.so
+# RUN: ld.lld -m elf64mmix_linux -z now -shared %t/refs.o %t/libtls.so -o %t/shared.so
 # RUN: %python %t/check.py %t/shared.so shared
 # RUN: ld.lld -m elf64mmix_linux --dynamic-linker=/lib/ld-llvm-mmix.so.1 %t/refs.o %t/libtls.so -o %t/exec
 # RUN: %python %t/check.py %t/exec main
