@@ -321,7 +321,8 @@ private:
       return;
     }
 
-    if (Node->getOpcode() == MMIXISD::CALL ||
+    if (Node->getOpcode() == MMIXISD::PIC_CALL ||
+        Node->getOpcode() == MMIXISD::CALL ||
         Node->getOpcode() == MMIXISD::DIRECT_CALL) {
       SmallVector<SDValue, 20> Ops;
       bool HasGlue =
@@ -334,9 +335,10 @@ private:
       Ops.push_back(Node->getOperand(0));
       if (HasGlue)
         Ops.push_back(Node->getOperand(Node->getNumOperands() - 1));
-      unsigned Opcode = Node->getOpcode() == MMIXISD::DIRECT_CALL
-                            ? MMIX::DIRECT_CALL_STATE
-                            : MMIX::CALL_STATE;
+      unsigned Opcode =
+          Node->getOpcode() == MMIXISD::PIC_CALL      ? MMIX::PseudoPICCall
+          : Node->getOpcode() == MMIXISD::DIRECT_CALL ? MMIX::DIRECT_CALL_STATE
+                                                      : MMIX::CALL_STATE;
       CurDAG->SelectNodeTo(Node, Opcode, MVT::Other, MVT::Glue, Ops);
       return;
     }

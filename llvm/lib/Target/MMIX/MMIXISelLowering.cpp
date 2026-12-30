@@ -2329,6 +2329,7 @@ SDValue MMIXTargetLowering::LowerCall(CallLoweringInfo &CLI,
 
   SDValue Callee = OriginalCallee;
   SDValue DirectCallee;
+  bool MarkCall = false;
   const bool IsPIC = getTargetMachine().isPositionIndependent();
   if (IsPIC) {
     if (auto GlobalCallee = getMMIXDirectGlobalCallee(Callee)) {
@@ -2337,7 +2338,18 @@ SDValue MMIXTargetLowering::LowerCall(CallLoweringInfo &CLI,
                     !getTargetMachine().shouldAssumeDSOLocal(GV);
       SDValue Target = DAG.getTargetGlobalAddress(
           GV, CLI.DL, MVT::i64, UseGOT ? 0 : GlobalCallee->second);
-      Callee = lowerMMIXPICAddress(Target, UseGOT, CLI.DL, DAG);
+      // Only the call edge may be deferred. Keep all other uses of this
+      // function on the ordinary address materialization path.
+      const auto *F = dyn_cast<Function>(GV);
+      MarkCall = UseGOT && !IsTailCall && !GlobalCallee->second && F &&
+                 CLI.CallConv == CallingConv::C &&
+                 getTargetMachine().getTargetTriple().isOSLinux() &&
+                 !GV->hasExternalWeakLinkage() &&
+                 !F->hasFnAttribute(Attribute::NonLazyBind) &&
+                 !MF.getFunction().getParent()->getRtLibUseGOT() &&
+                 GV->getName() != "__tls_get_addr";
+      Callee =
+          MarkCall ? Target : lowerMMIXPICAddress(Target, UseGOT, CLI.DL, DAG);
       if (UseGOT && GlobalCallee->second)
         Callee = DAG.getNode(ISD::ADD, CLI.DL, MVT::i64, Callee,
                             DAG.getConstant(GlobalCallee->second, CLI.DL,
@@ -2394,7 +2406,9 @@ SDValue MMIXTargetLowering::LowerCall(CallLoweringInfo &CLI,
     CallOpcode = IsDirectCallee && !IsPIC ? MMIXISD::DIRECT_TAIL
                                         : MMIXISD::INDIRECT_TAIL;
   else
-    CallOpcode = DirectCallee ? MMIXISD::DIRECT_CALL : MMIXISD::CALL;
+    CallOpcode = MarkCall       ? MMIXISD::PIC_CALL
+                 : DirectCallee ? MMIXISD::DIRECT_CALL
+                                : MMIXISD::CALL;
   Chain = DAG.getNode(CallOpcode, CLI.DL, DAG.getVTList(MVT::Other, MVT::Glue),
                       CallOps);
   Glue = Chain.getValue(1);

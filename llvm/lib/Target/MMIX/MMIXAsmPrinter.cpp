@@ -329,7 +329,42 @@ public:
     return false;
   }
 
+  void emitPICCall(const MachineInstr &MI) {
+    MCSymbol *Callee = getSymbol(MI.getOperand(0).getGlobal());
+    OutStreamer->emitSymbolAttribute(Callee, MCSA_ELF_TypeFunction);
+    MCSymbol *Literal = OutContext.createTempSymbol("call_literal");
+    MCSymbol *Load = OutContext.createTempSymbol("call_load");
+    emitCheckedMCInstruction(
+        MCInstBuilder(MMIX::GETA)
+            .addReg(MMIX::R249)
+            .addExpr(MCSymbolRefExpr::create(Literal, OutContext)));
+    emitCheckedMCInstruction(MCInstBuilder(MMIX::JMP).addExpr(
+        MCSymbolRefExpr::create(Load, OutContext)));
+    OutStreamer->emitValueToAlignment(Align(8));
+    OutStreamer->emitLabel(Literal);
+    static_cast<MMIXTargetStreamer *>(OutStreamer->getTargetStreamer())
+        ->emitSymbolLiteral64(MCSymbolRefExpr::create(Callee, OutContext),
+                              MMIXII::S_CALL_PC64, SMLoc());
+    // Space for the mutable slot's acquire fence after final linking.
+    OutStreamer->emitInt32(0);
+    OutStreamer->emitLabel(Load);
+    emitCheckedMCInstruction(MCInstBuilder(MMIX::LDOUI)
+                                 .addReg(MMIX::R250)
+                                 .addReg(MMIX::R249)
+                                 .addImm(0));
+    emitCheckedMCInstruction(MCInstBuilder(MMIX::LDOU)
+                                 .addReg(MMIX::R255)
+                                 .addReg(MMIX::R249)
+                                 .addReg(MMIX::R250));
+    emitCheckedMCInstruction(MCInstBuilder(MMIX::PUSHGOI)
+                                 .addReg(MMIX::R31)
+                                 .addReg(MMIX::R255)
+                                 .addImm(0));
+  }
+
   void emitInstruction(const MachineInstr *MI) override {
+    if (MI->getOpcode() == MMIX::PseudoPICCall)
+      return emitPICCall(*MI);
     unsigned LiteralSpecifier = MMIXII::S_None;
     switch (MI->getOpcode()) {
     case MMIX::GOT_LITERAL:

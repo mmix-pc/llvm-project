@@ -2342,6 +2342,12 @@ def : Pat<(atomic_fence timm, timm), (SYNC 3)>;
 def MMIXCallTarget : Operand<i64>;
 let isCall = true, hasSideEffects = true, Uses = [R254, RG, RL, RO],
     Defs = [RJ, RL, RO, R251] in {
+  // Keep argument setup outside the fixed call block. Account for the
+  // largest possible alignment gap at the embedded literal.
+  def PseudoPICCall : MMIXPseudoInstruction<(outs), (ins MMIXCallTarget:$callee), ""> {
+    let Defs = [RJ, RL, RO, R251, R249, R250, R255];
+    let Size = 36;
+  }
   def CALL_STATE
       : MMIXPseudoInstruction<(outs), (ins MMIXCallTarget:$callee),
                               "# CALL_STATE $callee">;

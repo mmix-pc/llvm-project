@@ -46,7 +46,7 @@ define ptr @offset() { ret ptr getelementptr(i8, ptr @first, i64 -9) }
 ; CHECK-LABEL: preserve:
 ; CHECK-DAG: .mmix_tlsgd_pc64 first
 ; CHECK-DAG: .mmix_tlsgd_pc64 second
-; CHECK: .mmix_got_pc64 consume
+; CHECK: .mmix_call_pc64 consume
 ; CHECK: PUSHGO
 ; CHECK: POP
 define i64 @preserve(i64 %value) {
@@ -62,4 +62,4 @@ define i64 @preserve(i64 %value) {
 ; REL: R_MMIX_GOT_PC64 __tls_get_addr 0x0
 ; REL-DAG: R_MMIX_TLSGD_PC64 first 0x0
 ; REL-DAG: R_MMIX_TLSGD_PC64 second 0x0
-; REL: R_MMIX_GOT_PC64 consume 0x0
+; REL: R_MMIX_CALL_PC64 consume 0x0

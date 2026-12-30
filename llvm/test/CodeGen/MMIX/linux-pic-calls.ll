@@ -16,11 +16,11 @@ declare i64 @vararg_target(i64, ...)
 
 ; CHECK-LABEL: normal:
 ; CHECK: GET {{r[0-9]+}}, rJ
-; CHECK: .mmix_got_pc64 external
+; CHECK: .mmix_call_pc64 external
 ; CHECK: PUSHGO r31,
 ; CHECK: PUT rJ,
 ; CHECK: POP
-; REL: R_MMIX_GOT_PC64 external 0x0
+; REL: R_MMIX_CALL_PC64 external 0x0
 define i64 @normal(i64 %x) nonlazybind {
   %v = call i64 @external(i64 %x)
   %r = add i64 %v, 1
@@ -66,7 +66,7 @@ define void @sret_tail(ptr sret(%result) %out, i64 %x) {
 }
 
 ; CHECK-LABEL: vararg_call:
-; CHECK: .mmix_got_pc64 vararg_target
+; CHECK: .mmix_call_pc64 vararg_target
 ; CHECK: PUSHGO r31,
 define i64 @vararg_call(i64 %x) {
   %v = call i64(i64, ...) @vararg_target(i64 %x, i64 17)
