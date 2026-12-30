@@ -41,6 +41,7 @@ public:
         api(page, images, scopes, initializers, stack, environment,
             {&tls, resolve_runtime_thread_tls}, nullptr,
             peek_runtime_thread_tls, runtime_debug_record()) {}
+  RuntimeAPI &interface() { return api; }
   long prepare(const StartupGraph &, const SearchEnvironment &, Address);
   long publish(const StartupUnwindImages *unwind = nullptr);
   long reset();

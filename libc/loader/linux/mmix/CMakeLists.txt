@@ -15,9 +15,10 @@ add_object_library(
 add_object_library(
   continuation
   SRCS continuation.cpp
-  DEPENDS libc.loader.linux.startup libc.loader.linux.io
+  DEPENDS libc.loader.linux.startup libc.loader.linux.io .syscall
+    libc.hdr.signal_macros libc.include.sys_syscall
     libc.hdr.func.free libc.src.__support.common
-  COMPILE_OPTIONS ${LIBC_LOADER_COMPILE_OPTIONS}
+  COMPILE_OPTIONS ${LIBC_LOADER_COMPILE_OPTIONS} -fasynchronous-unwind-tables
 )
 
 add_object_library(

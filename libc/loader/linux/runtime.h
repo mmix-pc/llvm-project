@@ -27,6 +27,7 @@ class StartupRuntime {
   bool attempted = false, installed = false, active = false;
 
 public:
+  RuntimeState *state() const { return resident; }
   long prepare_registry(const StartupGraph &, const InitialStack &,
                         const SearchEnvironment &, Address, Arena &);
   long prepare(const StartupGraph &, const InitialStack &,

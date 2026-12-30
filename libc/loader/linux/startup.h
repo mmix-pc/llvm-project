@@ -19,11 +19,13 @@ namespace loader {
 // Process-lifetime state. Kernel mappings are borrowed; arena storage and the
 // graph's DSO reservations are owned. No public libc or TLS services are used.
 class Startup {
-  Address page_size;
+  Address page_size, resolver;
   Arena arena;
   ElfImage main;
   ElfImage *interpreter = nullptr;
   StartupGraph graph;
+  LoaderLocks::Mutex fixed_writer;
+  long fixed_owner = 0;
   StartupInitializers initializers;
   StartupUnwindImages unwind_images;
   StartupRuntime runtime;
@@ -34,7 +36,9 @@ class Startup {
   long prepare_impl(const InitialStack &input, const ElfImage &self);
 
 public:
-  explicit Startup(Address page) : page_size(page), arena(page), graph(page) {}
+  Address bind(Address, Address);
+  explicit Startup(Address page, Address trampoline = 0)
+      : page_size(page), resolver(trampoline), arena(page), graph(page) {}
   Startup(const Startup &) = delete;
   Startup &operator=(const Startup &) = delete;
   // Kernel-provided pointers must describe readable initial mappings. This is

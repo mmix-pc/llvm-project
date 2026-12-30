@@ -182,7 +182,7 @@ long Startup::prepare_impl(const InitialStack &input, const ElfImage &self) {
   auto result = graph.build(main, identity_known ? &identity : nullptr,
                             pathname, search);
   if (!result.error)
-    result = graph.relocate();
+    result = graph.relocate(search.bind_now() ? 0 : resolver);
   if (!result.error)
     result.error =
         runtime.prepare_registry(graph, stack, search, self.load_bias(), arena);
