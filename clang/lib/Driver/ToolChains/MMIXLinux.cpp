@@ -97,10 +97,6 @@ public:
       return;
     }
     const auto LTOMode = TC.getLTOMode(Args);
-    if (LTOMode == LTOK_Thin) {
-      Reject("ThinLTO linking for MMIX Linux");
-      return;
-    }
     bool HasIRInput = false;
     for (const InputInfo &Input : Inputs)
       HasIRInput |= types::isLLVMIR(Input.getType());
@@ -241,9 +237,9 @@ public:
       CmdArgs.push_back(
           TC.getCompilerRTArgString(Args, "crtbegin", ToolChain::FT_Object));
     tools::addLinkerCompressDebugSectionsOption(TC, Args, CmdArgs);
-    if (LTOMode == LTOK_Full || HasIRInput)
+    if (LTOMode != LTOK_None || HasIRInput)
       tools::addLTOOptions(TC, Args, CmdArgs, Output, Inputs,
-                           /*IsThinLTO=*/false);
+                           LTOMode == LTOK_Thin);
     // Dynamic ET_EXEC also needs GOT-based references. Include archive-only
     // bitcode inputs, whose type is not visible to the Driver.
     if (Dynamic)

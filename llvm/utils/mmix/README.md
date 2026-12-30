@@ -169,6 +169,23 @@ Use the SDK's `llvm-profdata merge` and the corresponding
 Keep front-end and IR profiles separate. The SDK checks both kinds of
 instrumented links before publication and after relocation.
 
+## ThinLTO
+
+Pass `-flto=thin` to Clang when compiling and linking. The SDK uses
+LLD's local ThinLTO backend. For example, build a Linux PIE from two
+translation units and limit parallel code generation to four jobs.
+
+```sh
+'<install-prefix>/bin/clang' -O2 -flto=thin -flto-jobs=4 main.c helper.c -o app
+```
+
+For separate builds, compile each participating source with
+`-O2 -flto=thin -c`, use `llvm-ar` for bitcode archives and pass
+`-O2 -flto=thin` again at the final link. Native objects can participate
+in the same link. The usual `-static`, `-no-pie` and `-shared -fPIC`
+options still select the output role. Relocatable links with LTO
+(`-r`) remain unsupported.
+
 ## Profile-guided optimization on MMIX Linux
 
 Use the same SDK for training, host-side merging and recompilation. For

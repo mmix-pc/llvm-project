@@ -26,7 +26,7 @@
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -Wl,-r -### %t/input.o 2>&1 | FileCheck %s --check-prefix=REJECT
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -Wl,-m,elf_x86_64 -### %t/input.o 2>&1 | FileCheck %s --check-prefix=REJECT
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -Wl,-m,elf64mmix -### %t/input.o 2>&1 | FileCheck %s --check-prefix=REJECT
-// RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=thin -### %t/input.o 2>&1 | FileCheck %s --check-prefix=LTO
+// RUN: %clang -static --target=mmix-unknown-linux -nostdlib -flto=thin -### %t/input.o 2>&1 | FileCheck %s --check-prefix=LTO
 
 // Empty fixtures establish command composition, not Linux runtime validity.
 // RUN: %clang -static --target=mmix-unknown-linux --sysroot=%t/root -resource-dir %t/resource -flto=full -O2 -### %t/input.o -o %t/a.out 2>&1 | FileCheck %s --check-prefixes=LTO-START,DEFAULTS,LTO-END --implicit-check-not=LLVMgold --implicit-check-not=libgcc
@@ -58,7 +58,8 @@
 // MISSING-LIBC: error: no such file or directory: '{{.*}}/missing/usr/lib/libc.a'
 // MISSING-RT: error: no such file or directory: '{{.*}}/missing-resource/lib/mmix-unknown-linux/clang_rt.crtbegin.o'
 // REJECT: error: unsupported option
-// LTO: error: the clang compiler does not support 'ThinLTO linking for MMIX Linux'
+// LTO: "-m" "elf64mmix_linux" "-static"
+// LTO-SAME: "-plugin-opt=thinlto"
 //--- script
 //--- input.ll
 define void @_start() {

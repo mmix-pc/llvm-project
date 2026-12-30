@@ -14,16 +14,16 @@
 // RUN: llvm-readobj -h -r --symbols %t/explicit | FileCheck %s --check-prefix=ELF --implicit-check-not=missing --implicit-check-not=unused
 // RUN: llvm-readobj -h -r --symbols %t/mixed | FileCheck %s --check-prefix=ELF --implicit-check-not=missing --implicit-check-not=unused
 // RUN: %clang -static --target=mmix-unknown-linux -nostdlib -flto -O2 -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=OPTIONS --implicit-check-not=LLVMgold --implicit-check-not=thinlto --implicit-check-not=libgcc
-// RUN: %clang -static --target=mmix-unknown-linux -nostdlib -flto=thin -flto=full -O2 -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=OPTIONS
+// RUN: %clang -static --target=mmix-unknown-linux -nostdlib -flto=thin -flto=full -O2 -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=OPTIONS --implicit-check-not=thinlto
 // RUN: %clang -static --target=mmix-unknown-linux -nostdlib -O2 -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=NO-LTO --implicit-check-not=plugin-opt
 // RUN: %clang -static --target=mmix-unknown-linux -nostdlib -flto=thin -fno-lto -### %t/native.o 2>&1 | FileCheck %s --check-prefix=NO-LTO --implicit-check-not=plugin-opt
-// RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full -flto=thin -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=THIN
+// RUN: %clang -static --target=mmix-unknown-linux -nostdlib -flto=full -flto=thin -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=THIN
 // RUN: not %clang --target=mmix-unknown-linux -r -flto=full -### %t/native.o 2>&1 | FileCheck %s --check-prefix=PARTIAL
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full -Wl,-plugin,bad.so -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=REJECT
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full --ld-path=%t/missing/ld.lld -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=CUSTOM
 // RUN: %clang --target=mmix-unknown-linux -nostdlib -flto=full -shared -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=DYNAMIC
 // RUN: %clang --target=mmix-unknown-linux -nostdlib -flto=full -pie -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=DYNAMIC
-// RUN: not %clang --target=mmix-unknown-linux -nostdlib -flto=thin -shared -### %t/entry.bc 2>&1 | FileCheck %s --check-prefix=THIN
+// RUN: not %clang --target=mmix-unknown-linux -r -flto=thin -### %t/native.o 2>&1 | FileCheck %s --check-prefix=PARTIAL
 // RUN: not %clang -static --target=mmix-unknown-linux -nostdlib -flto=full -O2 %t/entry.bc -Wl,-e,_start,--threads=1 -o %t/missing 2>&1 | FileCheck %s --check-prefix=MISSING
 
 // TRACE: provider.a({{.*}}provider.bc)
@@ -37,7 +37,7 @@
 // OPTIONS: "{{.*}}ld.lld{{.*}}" "-m" "elf64mmix_linux" "-static" "--no-dynamic-linker" "--eh-frame-hdr"
 // OPTIONS-SAME: "-plugin-opt=O2"
 // NO-LTO: "{{.*}}ld.lld{{.*}}" "-m" "elf64mmix_linux" "-static"
-// THIN: error: the clang compiler does not support 'ThinLTO linking for MMIX Linux'
+// THIN: "-plugin-opt=thinlto"
 // PARTIAL: error: the clang compiler does not support 'LTO relocatable linking for MMIX Linux'
 // REJECT: error: unsupported option
 // DYNAMIC: "-mllvm" "-relocation-model=pic"
