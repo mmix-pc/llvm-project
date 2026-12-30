@@ -1712,6 +1712,9 @@ extern "C" int main() {
   CHECK(has_reclaiming_services(services));
   CHECK(!services.secure);
   auto incompatible = services;
+  incompatible.cancellation_size -= sizeof(uint64_t);
+  CHECK(!has_reclaiming_services(incompatible));
+  incompatible = services;
   incompatible.secure = 2;
   CHECK(!has_reclaiming_services(incompatible));
   incompatible = services;

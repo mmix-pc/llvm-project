@@ -186,6 +186,11 @@ extern "C" int main() {
     {
       LoaderLocks::Guard registry(scope, Kind::Registry);
       check(!registry.error());
+      {
+        LoaderLocks::Session nested(locks, hooks);
+        LoaderLocks::Guard recursive(nested, Kind::Registry);
+        check(recursive.error() == -EDEADLK);
+      }
       LoaderLocks::Guard inverted(scope, Kind::Mutation);
       LoaderLocks::Guard duplicate(scope, Kind::Registry);
       check(inverted.error() == -EDEADLK && duplicate.error() == -EDEADLK);

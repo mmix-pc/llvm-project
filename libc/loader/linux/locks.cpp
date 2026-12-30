@@ -59,8 +59,20 @@ LoaderLocks::Session::Session(LoaderLocks &owner, LoaderCancellation hooks)
   if (failure)
     return;
   suppressed = true;
-  if (locks.sessions.fetch_add(1, cpp::MemoryOrder::ACQ_REL) == ~uint64_t(0))
-    __builtin_trap();
+  // Close admission atomically with fork's zero-session check. The
+  // parent opens the gate again without waiting for blocked entrants.
+  uint64_t count = locks.sessions.load();
+  for (;;) {
+    if (count == FORKING) {
+      raw_syscall(SYS_sched_yield);
+      count = locks.sessions.load();
+      continue;
+    }
+    if (count == FORKING - 1)
+      __builtin_trap();
+    if (locks.sessions.compare_exchange_weak(count, count + 1))
+      break;
+  }
   tid = raw_syscall(SYS_gettid);
   if (tid <= 0)
     failure = tid < 0 ? tid : -EINVAL;
@@ -81,7 +93,13 @@ long LoaderLocks::prepare_fork(bool *quiescent) {
   // transaction, or copy detached work whose owner may disappear in the child.
   if (!mutation.try_lock())
     return -EAGAIN;
-  if (sessions.load(cpp::MemoryOrder::ACQUIRE) != 0) {
+  uint64_t expected = 0;
+  if (!sessions.compare_exchange_strong(expected, FORKING)) {
+    mutation.unlock();
+    return -EAGAIN;
+  }
+  if (!registry.try_lock()) {
+    sessions.store(0);
     mutation.unlock();
     return -EAGAIN;
   }
@@ -99,10 +117,12 @@ void LoaderLocks::finish_fork(bool child, bool resume) {
   if (!child &&
       mutation_owner.load(cpp::MemoryOrder::RELAXED) != raw_syscall(SYS_gettid))
     __builtin_trap();
+  if (sessions.load() != FORKING)
+    __builtin_trap();
   mutation_depth = 0;
   mutation_owner.store(0, cpp::MemoryOrder::RELEASE);
   if (child) {
-    if (resume && (!fork_quiescent || sessions.load() != 0))
+    if (resume && !fork_quiescent)
       __builtin_trap();
     // Without a quiescent single-thread snapshot, retain the exec/_exit-only
     // boundary. Never clear copied tickets or readers to manufacture safety.
@@ -112,8 +132,18 @@ void LoaderLocks::finish_fork(bool child, bool resume) {
     registry.reset_after_fork();
     mutation.reset_after_fork();
   } else {
+    registry.unlock();
     mutation.unlock();
   }
+  sessions.store(0);
+}
+
+uint64_t LoaderLocks::Session::detach_resolver() {
+  if (top || !suppressed || failure || !cancellation.leave_resolver ||
+      !locks.sessions.fetch_sub(1, cpp::MemoryOrder::ACQ_REL))
+    __builtin_trap();
+  suppressed = false;
+  return saved;
 }
 
 LoaderLocks::Session::~Session() noexcept(false) {
@@ -157,10 +187,16 @@ LoaderLocks::Guard::Guard(Session &scope, Kind requested)
       locks.mutation_owner.store(session.tid, cpp::MemoryOrder::RELEASE);
     }
   } else {
+    if (kind == Kind::Registry && locks.registry_owner.load() == session.tid) {
+      failure = -EDEADLK;
+      return;
+    }
     failure = (kind == Kind::Registry ? locks.registry : locks.arena).lock();
     if (failure)
       return;
   }
+  if (kind == Kind::Registry)
+    locks.registry_owner.store(session.tid);
   previous = session.top;
   session.top = this;
   session.rank = kind;
@@ -182,6 +218,8 @@ LoaderLocks::Guard::~Guard() {
       locks.mutation.unlock();
     }
   } else {
+    if (kind == Kind::Registry)
+      locks.registry_owner.store(0);
     (kind == Kind::Registry ? locks.registry : locks.arena).unlock();
   }
   session.top = previous;

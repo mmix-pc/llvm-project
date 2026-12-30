@@ -27,6 +27,8 @@ struct LoaderCancellation {
   // C++ exception runtime dependency. Rebuild both protocol owners together.
   void (*invoke_initializer)(uintptr_t, int, char **, char **) = nullptr;
   void (*invoke_finalizer)(uintptr_t) = nullptr;
+  // Called only after dropping the resolver's writer and reader lease.
+  void (*leave_resolver)(uint64_t saved, uint64_t mask) = nullptr;
 };
 
 struct UnwindReadableRange {
@@ -247,11 +249,13 @@ struct LoaderServices {
   void *(*try_resolve_tls)(void *, const TLSIndex *) = nullptr;
   uint64_t secure = 1;
   LoaderUnwindOwnership unwind_ownership{};
+  uint64_t cancellation_size = sizeof(LoaderCancellation);
 };
 
 inline bool has_reclaiming_services(const LoaderServices &s) {
   // Check size before reading the new tail of an older provider descriptor.
-  return s.size == sizeof(s) && s.secure <= 1 &&
+  return s.size == sizeof(s) &&
+         s.cancellation_size == sizeof(LoaderCancellation) && s.secure <= 1 &&
          s.lifetime == LoaderLifetime::Reclaiming && s.context && s.tls_set &&
          s.prepare_thread_tls && s.release_thread_tls &&
          s.resolve_startup_tls && s.finalize_startup && s.find_unwind_image &&
@@ -277,7 +281,7 @@ struct LibcBootstrap {
   void (*abandon_main)(void *);
 };
 static_assert(sizeof(StartupProcessView) == 64);
-static_assert(sizeof(LoaderServices) == 328);
+static_assert(sizeof(LoaderServices) == 336);
 static_assert(sizeof(LibcBootstrap) == 32);
 
 } // namespace loader

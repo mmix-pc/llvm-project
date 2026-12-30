@@ -18,6 +18,7 @@ namespace LIBC_NAMESPACE_DECL {
 namespace loader {
 
 class LoaderLocks {
+public:
   class Mutex {
     cpp::Atomic<uint32_t> word{0};
 
@@ -27,8 +28,11 @@ class LoaderLocks {
     void unlock();
     void reset_after_fork() { word.store(0, cpp::MemoryOrder::RELAXED); }
   };
+
+private:
   Mutex mutation, registry, arena;
-  cpp::Atomic<long> mutation_owner{0};
+  cpp::Atomic<long> mutation_owner{0}, registry_owner{0};
+  static constexpr uint64_t FORKING = ~uint64_t(0);
   uint64_t mutation_depth = 0; // Accessed only by the owning thread.
   cpp::Atomic<uint64_t> sessions{0};
   bool fork_quiescent = false; // Protected by the fork mutation guard.
@@ -62,6 +66,7 @@ public:
   public:
     Session(LoaderLocks &locks, LoaderCancellation cancellation);
     ~Session() noexcept(false);
+    uint64_t detach_resolver();
     Session(const Session &) = delete;
     Session &operator=(const Session &) = delete;
     long error() const { return failure; }

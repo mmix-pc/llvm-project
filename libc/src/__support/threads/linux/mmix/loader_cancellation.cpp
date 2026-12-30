@@ -93,6 +93,19 @@ long leave(uint64_t saved) {
 #endif
 }
 #ifdef LIBC_MMIX_SHARED_STARTUP
+// The resolver already blocked delivery before entering the session.
+// A signal or cancellation can leave this frame at either of the last
+// two calls, so all session accounting must be complete first.
+void leave_resolver(uint64_t saved, uint64_t mask) {
+  if (!current_control || !current_control->loader_scopes.fetch_sub(1))
+    __builtin_trap();
+  int state = static_cast<int>(saved);
+  set_cancel_state_masked(state, nullptr);
+  if (syscall_impl(SYS_rt_sigprocmask, SIG_SETMASK,
+                   reinterpret_cast<long>(&mask), 0, sizeof(mask)))
+    __builtin_trap();
+  finish_cancel_state_change(state);
+}
 void change_callback_depth(bool entering) {
   auto *control = current_control;
   if (!control || !control->loader_scopes.load())
@@ -122,8 +135,18 @@ void end_callback() {
 }
 } // namespace
 loader::LoaderCancellation loader_cancellation_hooks() {
-  return {enter, leave, begin_callback, end_callback,
-          __cxa_mmix_invoke_initializer, __cxa_mmix_invoke_finalizer};
+  return {enter,
+          leave,
+          begin_callback,
+          end_callback,
+          __cxa_mmix_invoke_initializer,
+          __cxa_mmix_invoke_finalizer,
+#ifdef LIBC_MMIX_SHARED_STARTUP
+          leave_resolver
+#else
+          nullptr
+#endif
+  };
 }
 } // namespace mmix
 } // namespace LIBC_NAMESPACE_DECL
