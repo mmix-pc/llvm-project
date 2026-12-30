@@ -41,6 +41,9 @@ void MMIXMCAsmInfo::printSpecifierExpr(raw_ostream &OS,
   case MMIXII::S_GOT_PC64:
     OS << "%got_pc64(";
     break;
+  case MMIXII::S_CALL_PC64:
+    OS << "%call_pc64(";
+    break;
   case MMIXII::S_TLSGD_PC64:
     OS << "%tlsgd_pc64(";
     break;

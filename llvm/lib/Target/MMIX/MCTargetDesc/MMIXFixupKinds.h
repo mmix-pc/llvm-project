@@ -30,6 +30,7 @@ enum FixupKind {
   fixup_mmix_tprel_mh,
   fixup_mmix_tprel_hi,
   fixup_mmix_got_pc64,
+  fixup_mmix_call_pc64,
   fixup_mmix_tlsgd_pc64,
   fixup_mmix_tlsld_pc64,
   fixup_mmix_gottprel_pc64,
@@ -47,7 +48,8 @@ inline bool isDynamicTLSLiteralFixup(MCFixupKind Kind) {
 }
 
 inline bool isPCRelLiteralFixup(MCFixupKind Kind) {
-  return Kind == fixup_mmix_got_pc64 || isDynamicTLSLiteralFixup(Kind);
+  return Kind == fixup_mmix_got_pc64 || Kind == fixup_mmix_call_pc64 ||
+         isDynamicTLSLiteralFixup(Kind);
 }
 } // namespace MMIX
 } // namespace llvm

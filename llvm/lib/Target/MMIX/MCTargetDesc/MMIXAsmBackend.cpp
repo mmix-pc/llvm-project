@@ -135,14 +135,26 @@ public:
     if (MMIX::isPCRelLiteralFixup(Fixup.getKind()) ||
         Fixup.getKind() == MMIX::fixup_mmix_dtpoff64) {
       if ((Asm->getFragmentOffset(F) + Fixup.getOffset()) % 8 != 0) {
-        StringRef Kind = Fixup.getKind() == MMIX::fixup_mmix_got_pc64
-                             ? "GOT"
-                             : "TLS";
+        StringRef Kind = Fixup.getKind() == MMIX::fixup_mmix_call_pc64  ? "call"
+                         : Fixup.getKind() == MMIX::fixup_mmix_got_pc64 ? "GOT"
+                                                                        : "TLS";
         getContext().reportError(
             Fixup.getLoc(),
             Twine("MMIX ") + Kind + " literal must be eight-byte aligned");
         return;
       }
+    }
+    if (Fixup.getKind() == MMIX::fixup_mmix_call_pc64) {
+      const auto *Symbol = static_cast<const MCSymbolELF *>(Target.getAddSym());
+      if (!Symbol || Target.getSubSym() || Target.getConstant() ||
+          Symbol->isAbsolute() || Symbol->getType() != ELF::STT_FUNC) {
+        getContext().reportError(
+            Fixup.getLoc(),
+            "MMIX call literal requires one function symbol without an addend");
+        return;
+      }
+      addRelocation(F, Fixup, Target, 0);
+      return;
     }
     if (Fixup.getKind() == MMIX::fixup_mmix_got_pc64) {
       const auto *Symbol = static_cast<const MCSymbolELF *>(Target.getAddSym());
@@ -422,6 +434,7 @@ public:
         {"fixup_mmix_tprel_mh", 16, 16, 0},
         {"fixup_mmix_tprel_hi", 16, 16, 0},
         {"fixup_mmix_got_pc64", 0, 64, 0},
+        {"fixup_mmix_call_pc64", 0, 64, 0},
         {"fixup_mmix_tlsgd_pc64", 0, 64, 0},
         {"fixup_mmix_tlsld_pc64", 0, 64, 0},
         {"fixup_mmix_gottprel_pc64", 0, 64, 0},

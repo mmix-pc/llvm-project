@@ -34,11 +34,9 @@ public:
 
 protected:
   bool needsRelocateWithSymbol(const MCValue &, unsigned Type) const override {
-    return Type == ELF::R_MMIX_GOT_PC64 ||
-           Type == ELF::R_MMIX_TLSGD_PC64 ||
-           Type == ELF::R_MMIX_TLSLD_PC64 ||
-           Type == ELF::R_MMIX_GOTTPREL_PC64 ||
-           Type == ELF::R_MMIX_DTPOFF64 ||
+    return Type == ELF::R_MMIX_CALL_PC64 || Type == ELF::R_MMIX_GOT_PC64 ||
+           Type == ELF::R_MMIX_TLSGD_PC64 || Type == ELF::R_MMIX_TLSLD_PC64 ||
+           Type == ELF::R_MMIX_GOTTPREL_PC64 || Type == ELF::R_MMIX_DTPOFF64 ||
            (Type >= ELF::R_MMIX_TPREL_LO16 && Type <= ELF::R_MMIX_TPREL_HI16);
   }
 
@@ -47,6 +45,8 @@ protected:
     unsigned AbsoluteType;
     unsigned PCRelativeType;
     switch (Fixup.getKind()) {
+    case MMIX::fixup_mmix_call_pc64:
+      return ELF::R_MMIX_CALL_PC64;
     case MMIX::fixup_mmix_got_pc64:
       return ELF::R_MMIX_GOT_PC64;
     case MMIX::fixup_mmix_tlsgd_pc64:

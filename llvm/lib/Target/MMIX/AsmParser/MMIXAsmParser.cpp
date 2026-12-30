@@ -266,6 +266,7 @@ bool MMIXAsmParser::parseDirectiveData24(SMLoc DirectiveLoc, bool IsPCRel) {
 ParseStatus MMIXAsmParser::parseDirective(AsmToken DirectiveID) {
   unsigned LiteralSpecifier =
       StringSwitch<unsigned>(DirectiveID.getString())
+          .Case(".mmix_call_pc64", MMIXII::S_CALL_PC64)
           .Case(".mmix_got_pc64", MMIXII::S_GOT_PC64)
           .Case(".mmix_tlsgd_pc64", MMIXII::S_TLSGD_PC64)
           .Case(".mmix_tlsld_pc64", MMIXII::S_TLSLD_PC64)
@@ -273,7 +274,9 @@ ParseStatus MMIXAsmParser::parseDirective(AsmToken DirectiveID) {
           .Case(".mmix_dtpoff64", MMIXII::S_DTPOFF64)
           .Default(MMIXII::S_None);
   if (LiteralSpecifier != MMIXII::S_None) {
-    StringRef Kind = LiteralSpecifier == MMIXII::S_GOT_PC64 ? "GOT" : "TLS";
+    StringRef Kind = LiteralSpecifier == MMIXII::S_CALL_PC64  ? "call"
+                     : LiteralSpecifier == MMIXII::S_GOT_PC64 ? "GOT"
+                                                              : "TLS";
     if (!getSTI().getTargetTriple().isOSLinux() ||
         getContext().getAsmInfo().getOutputAssemblerDialect() !=
             MMIXII::CanonicalAsmVariant)

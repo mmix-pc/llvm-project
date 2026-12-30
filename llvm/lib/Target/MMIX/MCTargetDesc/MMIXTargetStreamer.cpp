@@ -31,6 +31,8 @@ MCFixupKind getLiteralFixup(unsigned Specifier) {
   switch (Specifier) {
   case MMIXII::S_GOT_PC64:
     return MMIX::fixup_mmix_got_pc64;
+  case MMIXII::S_CALL_PC64:
+    return MMIX::fixup_mmix_call_pc64;
   case MMIXII::S_TLSGD_PC64:
     return MMIX::fixup_mmix_tlsgd_pc64;
   case MMIXII::S_TLSLD_PC64:
@@ -89,6 +91,9 @@ public:
     switch (Specifier) {
     case MMIXII::S_GOT_PC64:
       OS << "\t.mmix_got_pc64\t";
+      break;
+    case MMIXII::S_CALL_PC64:
+      OS << "\t.mmix_call_pc64\t";
       break;
     case MMIXII::S_TLSGD_PC64:
       OS << "\t.mmix_tlsgd_pc64\t";
