@@ -180,6 +180,10 @@ public:
   unsigned pltHeaderSize = 0;
   unsigned ipltEntrySize = 0;
 
+  // Initial alignment and size granularity for .got.plt. SUBALIGN may
+  // override placement, but must not change the reserved size.
+  unsigned gotPltSectionAlign = 1;
+
   // At least on x86_64 positions 1 and 2 are used by the first plt entry
   // to support lazy loading.
   unsigned gotPltHeaderEntriesNum = 3;

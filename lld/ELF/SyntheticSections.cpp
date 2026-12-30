@@ -1031,7 +1031,8 @@ void MipsGotSection::writeTo(uint8_t *buf) {
 // consistent across both 64-bit PowerPC ABIs as well as the 32-bit PowerPC ABI.
 GotPltSection::GotPltSection(Ctx &ctx)
     : SyntheticSection(ctx, ".got.plt", SHT_PROGBITS, SHF_ALLOC | SHF_WRITE,
-                       ctx.target->gotEntrySize) {
+                       std::max(ctx.target->gotEntrySize,
+                                ctx.target->gotPltSectionAlign)) {
   if (ctx.arg.emachine == EM_PPC) {
     name = ".plt";
   } else if (ctx.arg.emachine == EM_PPC64) {
@@ -1047,8 +1048,9 @@ void GotPltSection::addEntry(Symbol &sym) {
 }
 
 size_t GotPltSection::getSize() const {
-  return (ctx.target->gotPltHeaderEntriesNum + entries.size()) *
-         ctx.target->gotEntrySize;
+  size_t size = (ctx.target->gotPltHeaderEntriesNum + entries.size()) *
+                ctx.target->gotEntrySize;
+  return alignTo(size, ctx.target->gotPltSectionAlign);
 }
 
 void GotPltSection::writeTo(uint8_t *buf) {
@@ -2474,7 +2476,8 @@ size_t PltSection::getSize() const {
 
 bool PltSection::isNeeded() const {
   // For -z retpolineplt, .iplt needs the .plt header.
-  return !entries.empty() || (ctx.arg.zRetpolineplt && ctx.in.iplt->isNeeded());
+  return (!entries.empty() && getSize() != 0) ||
+         (ctx.arg.zRetpolineplt && ctx.in.iplt->isNeeded());
 }
 
 // Used by ARM to add mapping symbols in the PLT section, which aid
