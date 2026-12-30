@@ -7,7 +7,6 @@
 //===----------------------------------------------------------------------===//
 
 #include "MMIXLinux.h"
-#include "MMIX.h"
 #include "clang/Basic/DiagnosticDriver.h"
 #include "clang/Driver/CommonArgs.h"
 #include "clang/Driver/Compilation.h"
@@ -26,11 +25,6 @@ using namespace clang;
 using namespace clang::driver;
 using namespace clang::driver::toolchains;
 using namespace llvm::opt;
-
-llvm::ExceptionHandling
-MMIXLinuxToolChain::GetExceptionModel(const ArgList &) const {
-  return llvm::ExceptionHandling::DwarfCFI;
-}
 
 bool MMIXLinuxToolChain::isPIEDefault(const ArgList &Args) const {
   // -no-pie changes the link role without disabling position-independent code.
@@ -51,29 +45,6 @@ bool requestsDynamicLink(const ArgList &Args) {
   return !Args.hasArg(options::OPT_static, options::OPT_static_pie,
                      options::OPT_r);
 }
-
-bool diagnoseMissing(const ToolChain &TC, StringRef Path, bool Directory) {
-  auto Status = TC.getVFS().status(Path);
-  if (Status && (Directory ? Status->isDirectory() : Status->isRegularFile()))
-    return false;
-  TC.getDriver().Diag(diag::err_drv_no_such_file) << Path;
-  return true;
-}
-
-class UnavailableTool final : public Tool {
-  const char *Operation;
-
-public:
-  UnavailableTool(const ToolChain &TC, const char *Operation)
-      : Tool("MMIXLinux::Unavailable", Operation, TC), Operation(Operation) {}
-
-  bool hasIntegratedCPP() const override { return false; }
-  void ConstructJob(Compilation &C, const JobAction &, const InputInfo &,
-                    const InputInfoList &, const ArgList &,
-                    const char *) const override {
-    C.getDriver().Diag(diag::err_drv_clang_unsupported) << Operation;
-  }
-};
 
 class Linker final : public Tool {
 public:
@@ -309,13 +280,12 @@ public:
 MMIXLinuxToolChain::MMIXLinuxToolChain(const Driver &D,
                                        const llvm::Triple &Triple,
                                        const ArgList &Args)
-    : ToolChain(D, Triple, Args) {
+    : MMIXToolChainBase(D, Triple, Args) {
   // Linux's constructor probes GCC and installs distribution search paths.
   // FIXME: Add native MMIX Linux system paths without implicit host fallback
   // when cross-compiling, GCC discovery, or changes to LLVM provider defaults.
   getFilePaths().clear();
   getLibraryPaths().clear();
-  getProgramPaths().push_back(D.Dir);
   getLibraryPaths().push_back(getCompilerRTPath());
   if (!D.SysRoot.empty()) {
     SmallString<128> Path(D.SysRoot);
@@ -368,7 +338,7 @@ MMIXLinuxToolChain::MMIXLinuxToolChain(const Driver &D,
       SharedC = true;
     } else {
       llvm::sys::path::append(Profile, "usr", "lib", "mmix-libc-profile");
-      if (diagnoseMissing(*this, Profile, /*Directory=*/false))
+      if (!mmix::requireFile(*this, Profile))
         return;
       auto Contents = getVFS().getBufferForFile(Profile);
       StringRef Kind = Contents ? (*Contents)->getBuffer().trim() : StringRef();
@@ -384,7 +354,7 @@ MMIXLinuxToolChain::MMIXLinuxToolChain(const Driver &D,
     // dynamic link inputs are checked below according to suppression options.
     SmallString<128> Header(D.SysRoot);
     llvm::sys::path::append(Header, "usr", "include", "pthread.h");
-    diagnoseMissing(*this, Header, /*Directory=*/false);
+    mmix::requireFile(*this, Header);
     if (!SharedC) {
       getSysrootFile("crt1.o");
       getSysrootFile("libc.a");
@@ -397,7 +367,7 @@ MMIXLinuxToolChain::MMIXLinuxToolChain(const Driver &D,
       SmallString<128> Config(D.SysRoot);
       llvm::sys::path::append(Config, "usr", "include", "c++", "v1");
       llvm::sys::path::append(Config, "__config_site");
-      diagnoseMissing(*this, Config, /*Directory=*/false);
+      mmix::requireFile(*this, Config);
       getCompilerRT(Args, "builtins");
       getCompilerRT(Args, "crtbegin", FT_Object);
       getCompilerRT(Args, "crtend", FT_Object);
@@ -514,7 +484,7 @@ std::string MMIXLinuxToolChain::getSysrootFile(StringRef Name,
   }
   SmallString<128> Path(getDriver().SysRoot);
   llvm::sys::path::append(Path, Directory, Name);
-  diagnoseMissing(*this, Path, /*Directory=*/false);
+  mmix::requireFile(*this, Path);
   return std::string(Path);
 }
 
@@ -532,7 +502,7 @@ void MMIXLinuxToolChain::AddClangSystemIncludeArgs(
   if (!Args.hasArg(options::OPT_nobuiltininc)) {
     SmallString<128> Path(D.ResourceDir);
     llvm::sys::path::append(Path, "include");
-    if (!diagnoseMissing(*this, Path, /*Directory=*/true))
+    if (mmix::requireDirectory(*this, Path))
       addSystemInclude(Args, CC1Args, Path);
   }
   // Without a sysroot, freestanding compilation can still use builtin headers.
@@ -540,7 +510,7 @@ void MMIXLinuxToolChain::AddClangSystemIncludeArgs(
     return;
   SmallString<128> Path(D.SysRoot);
   llvm::sys::path::append(Path, "usr", "include");
-  if (!diagnoseMissing(*this, Path, /*Directory=*/true))
+  if (mmix::requireDirectory(*this, Path))
     addExternCSystemInclude(Args, CC1Args, Path);
 }
 
@@ -557,29 +527,8 @@ void MMIXLinuxToolChain::AddClangCXXStdlibIncludeArgs(
   llvm::sys::path::append(Config, "__config_site");
   // The generated configuration belongs to this libc++ installation, not to
   // a host or bare-metal resource directory with otherwise matching headers.
-  if (!diagnoseMissing(*this, Config, /*Directory=*/false))
+  if (mmix::requireFile(*this, Config))
     addSystemInclude(Args, CC1Args, Path);
-}
-
-std::string MMIXLinuxToolChain::getCompilerRTPath() const {
-  SmallString<128> Path(getDriver().ResourceDir);
-  llvm::sys::path::append(Path, "lib", "mmix-unknown-linux");
-  return std::string(Path);
-}
-
-std::string MMIXLinuxToolChain::getCompilerRT(const ArgList &Args,
-                                           StringRef Component, FileType Type,
-                                           bool IsFortran) const {
-  SmallString<128> Path(getCompilerRTPath());
-  llvm::sys::path::append(
-      Path, buildCompilerRTBasename(Args, Component, Type,
-                                   /*AddArch=*/false, IsFortran));
-  diagnoseMissing(*this, Path, /*Directory=*/false);
-  return std::string(Path);
-}
-
-Tool *MMIXLinuxToolChain::buildAssembler() const {
-  return new UnavailableTool(*this, "external assembly for MMIX Linux");
 }
 
 Tool *MMIXLinuxToolChain::buildLinker() const {

@@ -51,12 +51,40 @@ const char *toolchains::getMMIXLinker(const ToolChain &TC,
   return Args.MakeArgString(Path);
 }
 
+static bool isRegularFile(const ToolChain &TC, StringRef Path) {
+  auto Status = TC.getVFS().status(Path);
+  return Status && Status->isRegularFile();
+}
+
+bool mmix::requireFile(const ToolChain &TC, StringRef Path) {
+  if (isRegularFile(TC, Path))
+    return true;
+  TC.getDriver().Diag(diag::err_drv_no_such_file) << Path;
+  return false;
+}
+
+static bool isDirectory(const ToolChain &TC, StringRef Path) {
+  auto Status = TC.getVFS().status(Path);
+  return Status && Status->isDirectory();
+}
+
+bool mmix::requireDirectory(const ToolChain &TC, StringRef Path) {
+  if (isDirectory(TC, Path))
+    return true;
+  TC.getDriver().Diag(diag::err_drv_no_such_file) << Path;
+  return false;
+}
+
 namespace {
 
 class UnsupportedAssembler final : public Tool {
 public:
   UnsupportedAssembler(const ToolChain &TC)
-      : Tool("MMIX::UnsupportedAssembler", "MMIX external assembler", TC) {}
+      : Tool(TC.getTriple().isOSLinux() ? "MMIXLinux::Unavailable"
+                                        : "MMIX::UnsupportedAssembler",
+             TC.getTriple().isOSLinux() ? "external assembly for MMIX Linux"
+                                        : "MMIX external assembler",
+             TC) {}
 
   bool hasIntegratedCPP() const override { return false; }
 
@@ -64,7 +92,9 @@ public:
                     const InputInfoList &, const ArgList &,
                     const char *) const override {
     C.getDriver().Diag(diag::err_drv_clang_unsupported)
-        << "external assembly for MMIX";
+        << (getToolChain().getTriple().isOSLinux()
+                ? "external assembly for MMIX Linux"
+                : "external assembly for MMIX");
   }
 };
 
@@ -149,16 +179,6 @@ static std::string getSysrootLibraryPath(const Driver &D) {
   return std::string(Path);
 }
 
-static bool isDirectory(const ToolChain &TC, StringRef Path) {
-  auto Status = TC.getVFS().status(Path);
-  return Status && Status->isDirectory();
-}
-
-static bool isRegularFile(const ToolChain &TC, StringRef Path) {
-  auto Status = TC.getVFS().status(Path);
-  return Status && Status->isRegularFile();
-}
-
 class StaticLinker final : public Tool {
 public:
   StaticLinker(const ToolChain &TC)
@@ -209,10 +229,8 @@ public:
       switch (CStdlib) {
       case ToolChain::CST_Newlib: {
         LibraryPath = getSysrootLibraryPath(D);
-        if (!isDirectory(TC, LibraryPath)) {
-          D.Diag(diag::err_drv_no_such_file) << LibraryPath;
+        if (!mmix::requireDirectory(TC, LibraryPath))
           return;
-        }
         mmix::ExecutionPlatform Platform = mmix::getExecutionPlatform();
         if (auto PlatformInputs = mmix::getNewlibExecutionPlatformInputs(
                 Platform, TC, Args, LibraryPath)) {
@@ -256,29 +274,16 @@ public:
 
       if (AddDefaultLibraries) {
         if (AddCXXRuntime) {
-          SmallString<128> StdlibPath(TC.getCompilerRTPath());
-          llvm::sys::path::append(StdlibPath, "libc++.a");
-          CXXStdlib = std::string(StdlibPath);
-          if (!isRegularFile(TC, CXXStdlib)) {
-            D.Diag(diag::err_drv_no_such_file) << CXXStdlib;
-            InputsValid = false;
-          }
-          SmallString<128> Path(TC.getCompilerRTPath());
-          llvm::sys::path::append(Path, "libc++abi.a");
-          CXXRuntime = std::string(Path);
-          if (!isRegularFile(TC, CXXRuntime)) {
-            D.Diag(diag::err_drv_no_such_file) << CXXRuntime;
-            InputsValid = false;
-          }
-          if (Args.getLastArgValue(options::OPT_unwindlib_EQ) != "none") {
-            SmallString<128> UnwindPath(TC.getCompilerRTPath());
-            llvm::sys::path::append(UnwindPath, "libunwind.a");
-            UnwindRuntime = std::string(UnwindPath);
-            if (!isRegularFile(TC, UnwindRuntime)) {
-              D.Diag(diag::err_drv_no_such_file) << UnwindRuntime;
-              InputsValid = false;
-            }
-          }
+          auto GetArchive = [&](StringRef Name) {
+            SmallString<128> Path(TC.getCompilerRTPath());
+            llvm::sys::path::append(Path, Name);
+            InputsValid &= mmix::requireFile(TC, Path);
+            return std::string(Path);
+          };
+          CXXStdlib = GetArchive("libc++.a");
+          CXXRuntime = GetArchive("libc++abi.a");
+          if (Args.getLastArgValue(options::OPT_unwindlib_EQ) != "none")
+            UnwindRuntime = GetArchive("libunwind.a");
           // CRT lifecycle follows C++ default-runtime and startup suppression.
           if (!Args.hasArg(options::OPT_nostartfiles)) {
             CRTBegin = TC.getCompilerRT(Args, "crtbegin", ToolChain::FT_Object);
@@ -362,14 +367,20 @@ public:
 } // namespace
 
 llvm::ExceptionHandling
-MMIXToolChain::GetExceptionModel(const ArgList &) const {
+MMIXToolChainBase::GetExceptionModel(const ArgList &) const {
   return llvm::ExceptionHandling::DwarfCFI;
+}
+
+MMIXToolChainBase::MMIXToolChainBase(const Driver &D,
+                                     const llvm::Triple &Triple,
+                                     const ArgList &Args)
+    : ToolChain(D, Triple, Args) {
+  getProgramPaths().push_back(D.Dir);
 }
 
 MMIXToolChain::MMIXToolChain(const Driver &D, const llvm::Triple &Triple,
                              const ArgList &Args)
-    : ToolChain(D, Triple, Args) {
-  getProgramPaths().push_back(getDriver().Dir);
+    : MMIXToolChainBase(D, Triple, Args) {
   (void)GetCStdlibType(Args);
   if (const Arg *A = Args.getLastArg(options::OPT_stdlib_EQ)) {
     StringRef Name = A->getValue();
@@ -426,9 +437,11 @@ MMIXToolChain::ComputeEffectiveClangTriple(const ArgList &Args, BoundArch BA,
   return ComputeLLVMTriple(Args, BA, InputType);
 }
 
-std::string MMIXToolChain::getCompilerRTPath() const {
+std::string MMIXToolChainBase::getCompilerRTPath() const {
   SmallString<128> Path(getDriver().ResourceDir);
-  llvm::sys::path::append(Path, "lib", "mmix-unknown-unknown");
+  llvm::sys::path::append(Path, "lib",
+                          getTriple().isOSLinux() ? "mmix-unknown-linux"
+                                                  : "mmix-unknown-unknown");
   return std::string(Path);
 }
 
@@ -438,12 +451,17 @@ std::string MMIXToolChain::getCompilerRT(const ArgList &Args,
   if ((Type != ToolChain::FT_Static && Type != ToolChain::FT_Object) || IsFortran)
     return ToolChain::getCompilerRT(Args, Component, Type, IsFortran);
 
+  return MMIXToolChainBase::getCompilerRT(Args, Component, Type, IsFortran);
+}
+
+std::string MMIXToolChainBase::getCompilerRT(const ArgList &Args,
+                                             StringRef Component, FileType Type,
+                                             bool IsFortran) const {
   SmallString<128> Path(getCompilerRTPath());
   llvm::sys::path::append(
       Path, buildCompilerRTBasename(Args, Component, Type,
                                     /*AddArch=*/false, IsFortran));
-  if (!isRegularFile(*this, Path))
-    getDriver().Diag(diag::err_drv_no_such_file) << Path;
+  mmix::requireFile(*this, Path);
   return std::string(Path);
 }
 
@@ -543,7 +561,7 @@ void MMIXToolChain::addClangTargetOptions(const ArgList &DriverArgs,
     DiagnoseUnsupported(A);
 }
 
-Tool *MMIXToolChain::buildAssembler() const {
+Tool *MMIXToolChainBase::buildAssembler() const {
   return new UnsupportedAssembler(*this);
 }
 
