@@ -417,6 +417,7 @@ MMIXLinuxToolChain::GetUnwindLibType(const ArgList &Args) const {
 void MMIXLinuxToolChain::addClangTargetOptions(
     const ArgList &Args, ArgStringList &CC1Args, BoundArch,
     Action::OffloadKind) const {
+  Args.addOptOutFlag(CC1Args, options::OPT_fplt, options::OPT_fno_plt);
   // A static executable owns its TLS even if the source needs PIC for
   // ordinary addresses. Keep separately emitted PIC objects reusable in DSOs.
   bool StaticLink =
