@@ -61,7 +61,7 @@
 // RUN:   %S/Inputs/freestanding.c -Wl,-e,mmix_driver_fixture -o %t-lto-executable
 // RUN: llvm-readobj --file-headers %t-lto-executable \
 // RUN:   | FileCheck --check-prefix=ELF %s
-// RUN: not %clang -### --target=mmix-unknown-unknown -flto=thin \
+// RUN: %clang -### --target=mmix-unknown-unknown -flto=thin \
 // RUN:   -ffreestanding -nostdlib -nostartfiles -nodefaultlibs \
 // RUN:   %S/Inputs/freestanding.c -o %t-thinlto 2>&1 \
 // RUN:   | FileCheck --check-prefix=THIN-LTO %s \
@@ -103,7 +103,10 @@
 // FULL-LTO: "{{.*}}ld.lld" "-m" "elf64mmix" "-static"
 // FULL-LTO-SAME: "-plugin-opt=O{{[02]}}"
 // FULL-LTO-SAME: "{{[^\"]+}}.o" "-o"
-// THIN-LTO: error: the clang compiler does not support 'ThinLTO linking for MMIX'
+// THIN-LTO: "-cc1"
+// THIN-LTO-SAME: "-flto=thin"
+// THIN-LTO: "{{.*}}ld.lld" "-m" "elf64mmix" "-static"
+// THIN-LTO-SAME: "-plugin-opt=thinlto"
 // PLUGIN: error: the clang compiler does not support 'linker plugin loading for MMIX'
 // LINKER: error: the clang compiler does not support 'non-lld linker selection for MMIX'
 

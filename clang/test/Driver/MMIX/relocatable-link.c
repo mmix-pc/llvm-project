@@ -22,7 +22,7 @@
 // RUN: not %clang -### --target=mmix-unknown-unknown -r -flto %s \
 // RUN:   -o %t/lto.o 2>&1 | FileCheck %s --check-prefix=LTO
 // RUN: not %clang -### --target=mmix-unknown-unknown -r -flto=thin %s \
-// RUN:   -o %t/thin.o 2>&1 | FileCheck %s --check-prefix=THIN
+// RUN:   -o %t/thin.o 2>&1 | FileCheck %s --check-prefix=LTO
 // RUN: not %clang -### --target=mmix-unknown-unknown -r -fuse-ld=bfd \
 // RUN:   %t/input.o -o %t/bfd.o 2>&1 | FileCheck %s --check-prefix=LINKER
 // RUN: not %clang -### --target=mmix-unknown-unknown -r -rtlib=compiler-rt \
@@ -43,7 +43,6 @@
 // OBJECT:      ProgramHeaderCount: 0
 // OBJECT:      Name: retained
 // LTO: error: the clang compiler does not support 'LTO relocatable linking for MMIX'
-// THIN: error: the clang compiler does not support 'ThinLTO linking for MMIX'
 // LINKER: error: the clang compiler does not support 'non-lld linker selection for MMIX'
 // RUNTIME: error: the clang compiler does not support 'runtime library selection for MMIX relocatable linking'
 // PIC: error: the clang compiler does not support 'position-independent linking for MMIX'

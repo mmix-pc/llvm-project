@@ -99,8 +99,6 @@ static bool diagnoseUnsupportedLinkMode(Compilation &C, const ToolChain &TC,
         A->getOption().matches(options::OPT_fpie))
       return Diagnose("position-independent linking for MMIX");
   }
-  if (TC.getLTOMode(Args) == LTOK_Thin)
-    return Diagnose("ThinLTO linking for MMIX");
   if (IsRelocatable && TC.getLTOMode(Args) != LTOK_None)
     return Diagnose("LTO relocatable linking for MMIX");
   for (const Arg *A : Args.filtered(options::OPT_Wl_COMMA))
