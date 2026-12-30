@@ -2179,6 +2179,13 @@ Value *ScalarExprEmitter::VisitMemberExpr(MemberExpr *E) {
 Value *ScalarExprEmitter::VisitArraySubscriptExpr(ArraySubscriptExpr *E) {
   TestAndClearIgnoreResultAssign();
 
+  // Like *(p + i), GNU void pointer subscripting evaluates the address
+  // without loading a value of incomplete type.
+  if (E->getType()->isVoidType()) {
+    EmitLValue(E);
+    return nullptr;
+  }
+
   // Emit subscript expressions in rvalue context's.  For most cases, this just
   // loads the lvalue formed by the subscript expr.  However, we have to be
   // careful, because the base of a vector subscript is occasionally an rvalue,
