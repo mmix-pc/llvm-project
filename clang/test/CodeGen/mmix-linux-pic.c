@@ -10,7 +10,7 @@
 // RUN: %clang --target=mmix-unknown-linux -fPIC -S -emit-llvm %s -o - | FileCheck %s --check-prefix=IR
 // RUN: %clang_cc1 -triple mmix-unknown-linux -mrelocation-model pic -pic-level 2 -emit-llvm %s -o - | FileCheck %s --check-prefix=IR
 // OBJECT-COUNT-6: R_MMIX_GOT_PC64 value 0x0
-// CALL: R_MMIX_GOT_PC64 callee 0x0
+// CALL: R_MMIX_CALL_PC64 callee 0x0
 // IR: define {{.*}}ptr @address(
 // IR: !"PIC Level", i32 2
 
