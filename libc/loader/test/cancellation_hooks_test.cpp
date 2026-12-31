@@ -112,7 +112,23 @@ int main() {
   using namespace LIBC_NAMESPACE::mmix;
   auto hooks = loader_cancellation_hooks();
   uint64_t saved = 99, nested = 99;
-  signal_mask = 0x40;
+  signal_mask = UINT64_MAX;
+  active_chain = 8;
+  check(hooks.enter_resolver_masked(&saved) == -ENOTSUP);
+  active_chain = 7;
+  query_failure = -EIO;
+  check(hooks.enter_resolver_masked(&saved) == -EIO);
+  query_failure = 0;
+  check(!changes && !mask_changes && !control.loader_scopes.load());
+  check(!hooks.enter_resolver_masked(&saved) && saved == PTHREAD_CANCEL_ENABLE);
+  check(!mask_changes && signal_mask == UINT64_MAX);
+  check(control.loader_scopes.load() == 1 && !control.cancellation.enabled());
+  expected_enabled_on_unmask = 1;
+  hooks.leave_resolver(saved, 0x40);
+  check(mask_changes == 1 && signal_mask == 0x40 &&
+        !control.loader_scopes.load());
+  check(expected_enabled_on_unmask == -1 && control.cancellation.enabled());
+  mask_changes = 0;
   check(!hooks.enter(&saved) && saved == PTHREAD_CANCEL_ENABLE);
   check(control.loader_scopes.load() == 1 && signal_mask == 0x40);
   check(mask_changes == 2);

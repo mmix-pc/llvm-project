@@ -29,6 +29,8 @@ struct LoaderCancellation {
   void (*invoke_finalizer)(uintptr_t) = nullptr;
   // Called only after dropping the resolver's writer and reader lease.
   void (*leave_resolver)(uint64_t saved, uint64_t mask) = nullptr;
+  // Only the resolver may enter with all signals already blocked.
+  long (*enter_resolver_masked)(uint64_t *saved) = nullptr;
 };
 
 struct UnwindReadableRange {

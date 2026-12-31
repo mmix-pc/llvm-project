@@ -18,9 +18,13 @@ long RuntimeAPI::run_startup(RuntimeInitializers::Batch &batch,
   if (guard.error())
     return guard.error();
   if (bridge && !resolver_hooks.enter) {
-    if (!hooks.leave_resolver || !hooks.enter || !hooks.leave)
+    if (!hooks.enter_resolver_masked || !hooks.leave_resolver || !hooks.enter ||
+        !hooks.leave)
       return -EINVAL;
+    // Startup::bind blocks signals before dispatching to the shared
+    // resolver. Only that session can borrow the outer mask.
     resolver_hooks = hooks;
+    resolver_hooks.enter = hooks.enter_resolver_masked;
   }
   return initializers.run(batch, session, stack, invoke);
 }

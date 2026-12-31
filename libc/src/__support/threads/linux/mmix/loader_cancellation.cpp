@@ -44,9 +44,9 @@ public:
       __builtin_trap();
   }
 };
-long enter(uint64_t *saved) {
-  Mask mask;
 #ifdef LIBC_MMIX_SHARED_STARTUP
+// Keep one copy of the checked entry for both call paths.
+[[gnu::noinline]] long enter_masked(uint64_t *saved) {
   // A handler must not reenter a suspended loader transaction. Signal image
   // leases use their separate lock-free service and never enter this scope.
   mmix_rstack_query query{};
@@ -58,15 +58,20 @@ long enter(uint64_t *saved) {
     return query_error;
   if (query.chain_id != current_control->loader_chain)
     return -ENOTSUP;
-#endif
   int previous;
-#ifdef LIBC_MMIX_SHARED_STARTUP
   set_cancel_state_masked(PTHREAD_CANCEL_DISABLE, &previous);
   *saved = static_cast<uint64_t>(previous);
   if (current_control->loader_scopes.fetch_add(1) == UINT64_MAX)
     __builtin_trap();
   return 0;
+}
+#endif
+long enter(uint64_t *saved) {
+  Mask mask;
+#ifdef LIBC_MMIX_SHARED_STARTUP
+  return enter_masked(saved);
 #else
+  int previous;
   int error = set_cancel_state(PTHREAD_CANCEL_DISABLE, &previous);
   if (!error)
     *saved = static_cast<uint64_t>(previous);
@@ -142,8 +147,10 @@ loader::LoaderCancellation loader_cancellation_hooks() {
           __cxa_mmix_invoke_initializer,
           __cxa_mmix_invoke_finalizer,
 #ifdef LIBC_MMIX_SHARED_STARTUP
-          leave_resolver
+          leave_resolver,
+          enter_masked
 #else
+          nullptr,
           nullptr
 #endif
   };
