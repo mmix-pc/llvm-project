@@ -14,7 +14,9 @@ Sections:
     Info: .text
     Relocations:
       - { Offset: 4, Type: 50 }
-      - { Offset: 8, Type: 0xffffffff }
+      - { Offset: 8, Type: 51 }
+      - { Offset: 12, Type: 52 }
+      - { Offset: 16, Type: 0xffffffff }
 Symbols:
   - Name: boundary
 

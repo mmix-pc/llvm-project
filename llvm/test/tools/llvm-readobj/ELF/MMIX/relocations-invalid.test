@@ -12,9 +12,15 @@
 # BOUNDARY:      Section (2) .rela.text {
 # BOUNDARY:        Relocation {
 # BOUNDARY-NEXT:     Offset: 0x4
-# BOUNDARY-NEXT:     Type: Unknown (50)
+# BOUNDARY-NEXT:     Type: R_MMIX_CALL_PC64 (50)
 # BOUNDARY:        Relocation {
 # BOUNDARY-NEXT:     Offset: 0x8
+# BOUNDARY-NEXT:     Type: R_MMIX_JUMP_SLOT (51)
+# BOUNDARY:        Relocation {
+# BOUNDARY-NEXT:     Offset: 0xC
+# BOUNDARY-NEXT:     Type: Unknown (52)
+# BOUNDARY:        Relocation {
+# BOUNDARY-NEXT:     Offset: 0x10
 # BOUNDARY-NEXT:     Type: Unknown (4294967295)
 
 # RUN: yaml2obj %S/../../../Inputs/MMIX/relocations-invalid.yaml --docnum=2 \

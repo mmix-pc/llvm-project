@@ -10,8 +10,10 @@
 
 #      BOUNDARY:RELOCATION RECORDS FOR [.text]:
 # BOUNDARY-NEXT:OFFSET           TYPE                     VALUE
-# BOUNDARY-NEXT:0000000000000004 Unknown                  *ABS*
-# BOUNDARY-NEXT:0000000000000008 Unknown                  *ABS*
+# BOUNDARY-NEXT:0000000000000004 R_MMIX_CALL_PC64         *ABS*
+# BOUNDARY-NEXT:0000000000000008 R_MMIX_JUMP_SLOT         *ABS*
+# BOUNDARY-NEXT:000000000000000c Unknown                  *ABS*
+# BOUNDARY-NEXT:0000000000000010 Unknown                  *ABS*
 
 # RUN: yaml2obj %S/../../../Inputs/MMIX/relocations-invalid.yaml --docnum=2 \
 # RUN:   -o %t.symbol.o
