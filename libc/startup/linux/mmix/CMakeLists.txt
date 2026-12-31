@@ -4,7 +4,7 @@ if(LIBC_MMIX_BUILD_SHARED_LIBC)
     dynamic_start
     SRC dynamic_start.cpp
     COMPILE_OPTIONS -ffreestanding -fno-builtin -fno-stack-protector -fno-lto
-      -fPIC -funwind-tables
+      -fPIC -fno-plt -funwind-tables
   )
   add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/Scrt1.o
     COMMAND ${CMAKE_COMMAND} -E copy
