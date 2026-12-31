@@ -129,7 +129,9 @@ static long describe(const ElfImage &image, UnwindImageView &view,
     Elf64_Phdr p;
     if (!image.program_header(i, p))
       return ENOEXEC;
-    if (p.p_type == PT_LOAD && (p.p_flags & PF_R) && p.p_memsz) {
+    if (p.p_type == PT_LOAD && p.p_memsz) {
+      if (!(p.p_flags & PF_R))
+        return ENOEXEC;
       Address address;
       if (!image.runtime_address(p.p_vaddr, p.p_memsz, PF_R, address))
         return ENOEXEC;
@@ -201,24 +203,25 @@ long StartupUnwindImages::prepare(cpp::span<const ElfImage *const> images,
     }
     record->view.readable_ranges = reinterpret_cast<Address>(storage);
     record->view.token = reinterpret_cast<Address>(record);
-    // Disjoint LOAD ownership makes containing-image selection unambiguous.
-    for (size_t j = 0; j < i; ++j)
-      for (unsigned a = 0; a < images[i]->header()->e_phnum; ++a) {
-        Elf64_Phdr p;
-        images[i]->program_header(a, p);
-        if (p.p_type != PT_LOAD || !p.p_memsz)
-          continue;
-        for (unsigned b = 0; b < images[j]->header()->e_phnum; ++b) {
-          Elf64_Phdr q;
-          images[j]->program_header(b, q);
-          if (q.p_type != PT_LOAD || !q.p_memsz)
-            continue;
-          Address left = images[i]->load_bias() + p.p_vaddr;
-          Address right = images[j]->load_bias() + q.p_vaddr;
-          if (left < right + q.p_memsz && right < left + p.p_memsz)
-            return ENOEXEC;
-        }
+    // Admission requires every nonempty LOAD to be readable, ordered and
+    // disjoint within its image. Compare the exact runtime ranges already
+    // captured above, including zero-fill tails but excluding gaps.
+    for (size_t j = 0; j < i; ++j) {
+      const auto &other = result[j].view;
+      const auto *previous =
+          reinterpret_cast<const UnwindReadableRange *>(other.readable_ranges);
+      size_t a = 0, b = 0;
+      while (a < record->view.range_count && b < other.range_count) {
+        const auto &left = ranges[a];
+        const auto &right = previous[b];
+        if (left.address + left.size <= right.address)
+          ++a;
+        else if (right.address + right.size <= left.address)
+          ++b;
+        else
+          return ENOEXEC;
       }
+    }
   }
   records = {result, images.size()};
   return 0;

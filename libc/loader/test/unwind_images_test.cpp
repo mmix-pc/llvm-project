@@ -262,6 +262,18 @@ int main(int argc, char **argv) {
   Input overlap(ImageRole::SharedObject, 0x100000);
   const ElfImage *overlapping[] = {&main.image, &overlap.image};
   check(failed.prepare(overlapping, failed_arena) == ENOEXEC);
+  // The last LOAD of main collides with the first of the next image.
+  Input tail(ImageRole::SharedObject, 0x104000);
+  const ElfImage *late_overlap[] = {&main.image, &dso.image, &tail.image};
+  check(failed.prepare(late_overlap, failed_arena, &registry) == ENOEXEC);
+  check(!failed.publish() && !failed_arena.reset());
+  // Touching ranges in either order are disjoint, including a reused view.
+  Input adjacent(ImageRole::SharedObject, 0x106000);
+  const ElfImage *touching[] = {&main.image, &dso.image, &adjacent.image};
+  StartupUnwindImages edges;
+  Arena edge_arena(page);
+  check(!edges.prepare(touching, edge_arena, &registry) && edges.publish());
+  check(!edges.find(0x108000, view) && view.load_bias == 0x106000);
   // Exercise signed backward frame offsets and full-width index fields.
   Input wide(ImageRole::SharedObject, 0x700000);
   wide.file.segment(8, PT_GNU_EH_FRAME, PF_R, 0xc00, 0xc00, 36, 36, 4);
