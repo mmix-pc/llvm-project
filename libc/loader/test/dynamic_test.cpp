@@ -51,6 +51,26 @@ extern "C" int main() {
                               bias, page, image) == ElfError::None);
   CHECK(DynamicInfo::open(image, info) == DynamicError::None);
 
+  // Move the entire GNU table so every possible word alignment is tested
+  // during both admission and lookup. No SysV fallback can hide a mismatch.
+  for (unsigned offset = 0; offset < 8; ++offset) {
+    DynamicFixture input;
+    unsigned tag = input.at(DT_HASH);
+    input.put(tag, 8, DT_NEEDED);
+    input.put(tag + 8, 8, 5);
+    input.set(DT_GNU_HASH, 0xa00 + offset);
+    for (unsigned i = 32; i; --i)
+      input.bytes[0xa00 + offset + i - 1] = input.bytes[0xa00 + i - 1];
+    CHECK(ElfImage::open_file(input.view(), ImageRole::SharedObject, bias, page,
+                              image) == ElfError::None);
+    CHECK(DynamicInfo::open(image, info) == DynamicError::None);
+    Address index = 0;
+    const unsigned char foo[] = {'f', 'o', 'o'};
+    CHECK(info.find_definition({foo, 3}, index) && index == 1);
+    input.put(0xa10 + offset, 8, 0);
+    CHECK(DynamicInfo::open(image, info) == DynamicError::Hash);
+  }
+
   // Check all orders, duplicates, adjacency and partial overlaps against an
   // independent byte-occupancy oracle. A lower destination must not reset the
   // high-water mark or hide a collision with a nonadjacent relocation.

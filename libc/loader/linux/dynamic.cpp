@@ -425,6 +425,15 @@ static Address integer(const unsigned char *p, unsigned width, bool big) {
   return read_elf_integer<Address>(p, big);
 }
 
+// Keep the byte decoder out of the aligned native probe. Combining the
+// two paths can turn the single word load into eight separate byte loads.
+static Address bloom_word(const unsigned char *p, bool big) {
+  Address word;
+  if (copy_native_record(p, big, word))
+    return word;
+  [[clang::noinline]] return read_elf_integer<Address>(p, big);
+}
+
 static unsigned slot(DynamicTag tag) { return static_cast<unsigned>(tag); }
 
 static bool overlaps(Address destination, Address start, Address size) {
@@ -692,7 +701,7 @@ bool DynamicInfo::find_definition_impl(SymbolName &lookup, Address &out,
     Address shift = gnu_layout.bloom_shift;
     Elf64_Word hash = lookup.hash(true);
     Address bloom =
-        integer(gnu.data() + 16 + ((hash / 64) & bloom_mask) * 8, 8, big);
+        bloom_word(gnu.data() + 16 + ((hash / 64) & bloom_mask) * 8, big);
     Address mask =
         (Address(1) << (hash % 64)) | (Address(1) << ((hash >> shift) % 64));
     if ((bloom & mask) != mask)
@@ -812,7 +821,7 @@ DynamicError DynamicInfo::validate_hashes(const OwnedMetadataInput &input) {
           return DynamicError::Hash;
         Address chain = word(gnu, chain_at + index - start);
         Address bloom =
-            integer(gnu.data() + 16 + ((hash / 64) & (blooms - 1)) * 8, 8, big);
+            bloom_word(gnu.data() + 16 + ((hash / 64) & (blooms - 1)) * 8, big);
         Address mask = (Address(1) << (hash % 64)) |
                        (Address(1) << ((hash >> shift) % 64));
         if ((chain | 1) != (Address(hash) | 1) || hash % buckets != b ||
